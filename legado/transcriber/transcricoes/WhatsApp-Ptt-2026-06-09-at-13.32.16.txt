@@ -1,0 +1,17 @@
+[00:00:00] A gente pode persistir, pode ter uma opção de persistir isso lá no Cloud Storage e a gente vai ter uma referência dentro do nosso banco de dados, né, ao pre-signa de URL lá que a gente consegue utilizar para acessar.
+[00:00:12] Mas assim, só, não precisa se preocupar com extração de dados dentro disso e nem de usar IA para fazer esse tipo de leitura, beleza?
+[00:00:20] É... Como é que a gente vai seguir?
+[00:00:22] Alinhei aqui com o Més de Já e a gente vai conversar com o cara lá na quinta-feira.
+[00:00:26] O ponto é, a gente vai.
+[00:00:29] A documento é a nossa Bíblia.
+[00:00:32] Pode seguir tudo que está no documento.
+[00:00:34] Tenta, claro, você vai fazer isso dentro daquela jornada que a gente já está definida lá até porque a gente já subiu esse front-end, é isso que eu vou explicar pra ele, olha, a gente vai fazer tudo dentro dessa jornada, dentro dessa nova estruturação que você propôs, mas algumas coisas, como por exemplo, essa questão de nota fiscal, a gente não vai conseguir fazer agora, isso é um outro projeto.
+[00:00:51] Vamos fazer tudo para conseguir disponibilizar a ideia de você conseguir extrair os dados lá no seu projeto firjão, fazer análise preditiva a partir dos dados que estão aqui.
+[00:01:00] Então assim, é CRUD, tá?
+[00:01:01] É CRUD.
+[00:01:02] No sentido de
+[00:01:04] Você vai ter CRUD  de diferentes formas e diferentes formas de apresentar isso.
+[00:01:08] crud de dashboard, vamos falar assim, uma complexidade desse projeto.
+[00:01:12] E é isso, tá?
+[00:01:13] É isso que a gente vai fazer.
+[00:01:14] Eu vou chegar pra ele, vou conversar sobre isso, vou explicar esse ponto, ele vai ter que aceitar, porque é o que tá no documento.
