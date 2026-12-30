@@ -1,0 +1,23 @@
+# fábrica: estado local de uma execução
+.fabrica/em-execucao
+.fabrica/relatorios/
+
+# segredos e ambiente
+.env
+.venv/
+
+# áudio, modelos e saídas do usuário
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.mp4
+models/
+trabalho/
+saida/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
