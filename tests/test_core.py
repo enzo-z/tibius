@@ -62,7 +62,13 @@ def test_common_formats_keep_the_timing_of_the_recording(
     assert "**00:00:41** fala número 2" in text
 
 
-def test_speech_at_the_edges_of_the_excerpt_is_kept(make_core, recording):
+def test_speech_at_the_edges_of_the_excerpt_is_kept(make_core, tmp_path):
+    recording = make_recording(
+        tmp_path / "Sessão 13.mp3",
+        seconds=60,
+        beeps=[(37.1, 38), (41.9, 43)],
+        codec="libmp3lame",
+    )
     core = make_core()
 
     job = core.prepare(recording, start="00:00:37", end="00:00:42")
