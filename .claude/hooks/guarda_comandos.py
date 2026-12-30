@@ -68,6 +68,32 @@ ESCRITA_SHELL = re.compile(
     re.IGNORECASE,
 )
 
+# Aliases curtos só contam em posição de comando, para não casar com palavras soltas em caminhos.
+ESCRITA_POWERSHELL = re.compile(
+    r"\b(?:Add|Clear)-Content\b|\b(?:Clear|Rename|Set)-Item\b|\b(?:Set|New|Remove|Clear)-ItemProperty\b"
+    r"|\bTee-Object\b|\bExport-\w+|\b(?:Expand|Compress)-Archive\b|\bStart-Transcript\b|\bSet-Acl\b"
+    r"|\s-OutFile\b|\b(?:robocopy|xcopy)\b"
+    r"|(?:^|[;|&\n({=])\s*(?:ri|rd|rmdir|erase|sc|ac|clc|cli|ni|md|mi|move|copy|cpi|ren|rni|si|sp)(?=\s|$)"
+    r"|::(?:Write|Append|Create|Delete|Move|Copy|Replace|Open(?:Write)?\b|Set)\w*"
+    r"|\.(?:Delete|MoveTo|CopyTo|Create\w*)\(|\bStreamWriter\b",
+    re.IGNORECASE,
+)
+
+
+def normalizar_powershell(comando: str) -> str:
+    """Reduz o comando do PowerShell à forma que as regras escritas para o Bash reconhecem."""
+    c = re.sub(r"`\r?\n", " ", comando)
+    # Executáveis não diferenciam maiúsculas e podem vir com .exe, aspas ou caminho completo.
+    c = re.sub(r"\"[^\"\n]*[\\/](git|gh)(?:\.exe)?\"|'[^'\n]*[\\/](git|gh)(?:\.exe)?'",
+               lambda m: (m.group(1) or m.group(2)).lower(), c, flags=re.IGNORECASE)
+    c = re.sub(r"([\"']?)\b(git|gh)(?:\.exe)?\1(?=\s)", lambda m: m.group(2).lower(), c, flags=re.IGNORECASE)
+    # Descartar ou juntar fluxos não escreve em arquivo.
+    return re.sub(r"[\d*]?>{1,2}\s*(?:\$null\b|&\d)", " ", c, flags=re.IGNORECASE)
+
+
+def checar_powershell(comando: str, base: str, cfg: dict) -> str | None:
+    return checar_bash(normalizar_powershell(comando), base, cfg, (ESCRITA_SHELL, ESCRITA_POWERSHELL))
+
 
 def branch_atual(base: str) -> str:
     try:
@@ -105,7 +131,8 @@ def push_na_padrao(comando: str, base: str, padrao: str) -> bool:
     return False
 
 
-def checar_bash(comando: str, base: str, cfg: dict) -> str | None:
+def checar_bash(comando: str, base: str, cfg: dict,
+                escritas: tuple[re.Pattern[str], ...] = (ESCRITA_SHELL,)) -> str | None:
     padrao = re.escape(cfg.get("branch_padrao", "main"))
     regras = [
         (r"\bgit\s+push\b[^\n;&|]*(\s--force(?!-with-lease)\b|\s-f\b)", "push forçado sem --force-with-lease"),
@@ -133,7 +160,7 @@ def checar_bash(comando: str, base: str, cfg: dict) -> str | None:
     vault = cfg.get("vault_real")
     if vault:
         nome = os.path.basename(normalizar(vault))
-        if nome and nome.lower() in comando.lower() and ESCRITA_SHELL.search(comando):
+        if nome and nome.lower() in comando.lower() and any(e.search(comando) for e in escritas):
             return ("Barrado: comando de escrita que menciona o vault real. "
                     "Durante o desenvolvimento escreva só em tests/fixtures/vault/.")
     return None
@@ -166,6 +193,8 @@ def main() -> int:
     motivo = None
     if ferramenta == "Bash":
         motivo = checar_bash(str(entrada.get("command", "")), base, cfg)
+    elif ferramenta == "PowerShell":
+        motivo = checar_powershell(str(entrada.get("command", "")), base, cfg)
     elif ferramenta in ("Write", "Edit", "NotebookEdit"):
         motivo = checar_escrita(str(entrada.get("file_path") or entrada.get("notebook_path") or ""), base, cfg)
     if motivo:
