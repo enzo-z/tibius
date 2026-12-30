@@ -1,0 +1,170 @@
+"""Main test seam: the core interface the page will use. Only the speech engine is fake."""
+
+from pathlib import Path
+
+import pytest
+from support import ToneTranscriber, copy_packets, make_recording
+
+from tibius.errors import TibiusError
+
+
+def notes_in(vault: Path) -> list[Path]:
+    return sorted(vault.rglob("*-Transcricao.md"))
+
+
+def test_excerpt_from_the_middle_becomes_a_note_timed_by_the_recording(
+    make_core, recording, vault
+):
+    core = make_core()
+
+    job = core.prepare(recording, start="00:00:30", end="00:00:45")
+    core.run(job)
+    assert notes_in(vault) == []  # only publishing touches the vault
+    note = core.publish(job)
+
+    assert notes_in(vault) == [note]
+    assert note.parent == vault / "Sessions"
+    assert note.name == "Session-37_p1_00h00m30s-00h00m45s-Transcricao.md"
+    text = note.read_text(encoding="utf-8")
+    assert "**00:00:37** fala número 1" in text
+    assert "**00:00:41** fala número 2" in text
+    assert "fala número 3" not in text  # the tone at 10 s is outside the excerpt
+    assert 'gravacao: "Session-37_p1.mp4"' in text
+
+
+@pytest.mark.parametrize(
+    ("name", "codec", "options"),
+    [
+        ("Sessão 13.mkv", "libopus", {}),
+        ("Sessão 13.mp3", "libmp3lame", {}),
+        ("Sessão 13.wav", "pcm_s16le", {}),
+        # interrupted captures have no duration in the header
+        ("captura.mkv", "aac", {"live": "1"}),
+    ],
+)
+def test_common_formats_keep_the_timing_of_the_recording(
+    make_core, tmp_path, name, codec, options
+):
+    recording = make_recording(
+        tmp_path / name,
+        seconds=60,
+        beeps=[(37.1, 38), (41.9, 43)],
+        codec=codec,
+        options=options,
+    )
+    core = make_core()
+
+    job = core.prepare(recording, start="00:00:30", end="00:00:45")
+    core.run(job)
+    text = core.publish(job).read_text(encoding="utf-8")
+
+    assert "**00:00:37** fala número 1" in text
+    assert "**00:00:41** fala número 2" in text
+
+
+def test_speech_at_the_edges_of_the_excerpt_is_kept(make_core, recording):
+    core = make_core()
+
+    job = core.prepare(recording, start="00:00:37", end="00:00:42")
+    core.run(job)
+    text = core.publish(job).read_text(encoding="utf-8")
+
+    assert "**00:00:37** fala número 1" in text
+    assert "**00:00:41** fala número 2" in text
+
+
+def test_audio_missing_from_the_file_does_not_shift_what_comes_after(
+    make_core, tmp_path
+):
+    whole = make_recording(
+        tmp_path / "inteira.mkv", seconds=60, beeps=[(41.9, 43)], codec="aac"
+    )
+    recording = copy_packets(
+        whole, tmp_path / "com_falha.mkv", kind="audio", drop=(33, 38)
+    )
+    core = make_core()
+
+    job = core.prepare(recording, start="00:00:30", end="00:00:45")
+    core.run(job)
+
+    assert "**00:00:41** fala número 1" in core.publish(job).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "reason"),
+    [
+        ("meia hora", "00:00:45", "meia hora"),
+        ("", "00:00:45", "HH:MM:SS"),
+        ("00:00:75", "00:01:30", "00:00:75"),
+        ("-00:00:10", "00:00:45", "-00:00:10"),
+        ("00:00:45", "00:00:30", "depois do início"),
+        ("00:00:30", "00:00:30", "depois do início"),
+        ("00:00:50", "00:01:01", "00:01:00"),  # the recording ends at 00:01:00
+        ("00:05:00", "00:06:00", "00:01:00"),
+    ],
+)
+def test_bad_timing_is_refused_before_any_processing(
+    make_core, recording, tmp_path, start, end, reason
+):
+    transcriber = ToneTranscriber()
+
+    with pytest.raises(TibiusError, match=reason):
+        make_core(transcriber).prepare(recording, start=start, end=end)
+
+    assert transcriber.calls == 0
+    assert not (tmp_path / "trabalho").exists()
+
+
+def test_an_excerpt_may_reach_the_very_end_and_omit_the_hours(make_core, recording):
+    core = make_core()
+
+    job = core.prepare(recording, start="00:30", end="01:00")
+    core.run(job)
+
+    assert "**00:00:37** fala número 1" in core.publish(job).read_text(encoding="utf-8")
+
+
+def test_a_capture_without_duration_still_has_an_end(make_core, tmp_path):
+    recording = make_recording(
+        tmp_path / "captura.mkv",
+        seconds=20,
+        beeps=[],
+        codec="aac",
+        options={"live": "1"},
+    )
+
+    with pytest.raises(TibiusError, match="00:00:20"):
+        make_core().prepare(recording, start="00:00:10", end="00:00:25")
+
+
+def test_a_missing_recording_is_named_in_the_refusal(make_core, tmp_path):
+    with pytest.raises(TibiusError, match="Sessão 99.mp4"):
+        make_core().prepare(tmp_path / "Sessão 99.mp4", start="00:00", end="00:10")
+
+
+def test_a_file_that_is_not_media_is_refused(make_core, tmp_path):
+    path = tmp_path / "notas.mp4"
+    path.write_text("isto não é um vídeo", encoding="utf-8")
+
+    with pytest.raises(TibiusError, match="notas.mp4"):
+        make_core().prepare(path, start="00:00", end="00:10")
+
+
+def test_a_video_without_sound_is_refused(make_core, recording, tmp_path):
+    mute = copy_packets(recording, tmp_path / "mudo.mp4", kind="video")
+
+    with pytest.raises(TibiusError, match="áudio"):
+        make_core().prepare(mute, start="00:00", end="00:10")
+
+
+def test_an_excerpt_where_the_sound_is_missing_is_reported(make_core, tmp_path):
+    whole = make_recording(
+        tmp_path / "inteira.mkv", seconds=60, beeps=[(41.9, 43)], codec="aac"
+    )
+    recording = copy_packets(
+        whole, tmp_path / "com_falha.mkv", kind="audio", drop=(10, 50)
+    )
+    core = make_core()
+
+    with pytest.raises(TibiusError, match="Não há áudio neste trecho"):
+        core.run(core.prepare(recording, start="00:00:20", end="00:00:30"))

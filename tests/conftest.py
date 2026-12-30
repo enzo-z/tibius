@@ -1,0 +1,50 @@
+import shutil
+from pathlib import Path
+
+import pytest
+from support import ToneTranscriber, make_recording
+
+from tibius.core import Core
+from tibius.publisher import Publisher
+
+FIXTURE_VAULT = Path(__file__).parent / "fixtures" / "vault"
+
+
+@pytest.fixture
+def vault(tmp_path):
+    return Path(shutil.copytree(FIXTURE_VAULT, tmp_path / "vault"))
+
+
+@pytest.fixture
+def real_vault(tmp_path):
+    """A stand-in for the vault that must never be written. The true one is not touched."""
+    return Path(shutil.copytree(FIXTURE_VAULT, tmp_path / "Vault Real"))
+
+
+@pytest.fixture
+def make_core(tmp_path, vault, real_vault):
+    def build(transcriber=None):
+        return Core(
+            work_dir=tmp_path / "trabalho",
+            publisher=Publisher(vault, forbidden_vault=real_vault),
+            transcriber=transcriber or ToneTranscriber(),
+        )
+
+    return build
+
+
+@pytest.fixture(scope="session")
+def session_recording(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("acervo")
+    return make_recording(
+        folder / "Session-37_p1.mp4",
+        seconds=60,
+        beeps=[(10, 12), (37.1, 38), (41.9, 43)],
+        codec="aac",
+        video=True,
+    )
+
+
+@pytest.fixture
+def recording(session_recording, tmp_path):
+    return Path(shutil.copy2(session_recording, tmp_path / session_recording.name))
