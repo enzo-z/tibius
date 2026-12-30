@@ -9,6 +9,7 @@ Uso: python scripts/guarda_piso.py [--base <ref>] [--poda]   (base padrão: orig
 --poda vale para um PR de poda de testes (skill prune-tests) aprovado pelo Enzo com o label
 poda-de-testes: libera só a remoção de testes e de asserções. As demais regras continuam.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,7 +31,10 @@ SUPRESSOES = [
     (re.compile(r"#\s*noqa\b"), "supressão de lint (# noqa)"),
     (re.compile(r"#\s*type:\s*ignore\b"), "supressão de tipos (# type: ignore)"),
     (re.compile(r"#\s*pragma:\s*no cover\b"), "código tirado da cobertura"),
-    (re.compile(r"pytest\.mark\.(skip|skipif|xfail)\b"), "teste pulado ou marcado para falhar"),
+    (
+        re.compile(r"pytest\.mark\.(skip|skipif|xfail)\b"),
+        "teste pulado ou marcado para falhar",
+    ),
     (re.compile(r"@unittest\.skip"), "teste pulado"),
     (re.compile(r"pytest\.skip\("), "teste pulado em tempo de execução"),
 ]
@@ -43,6 +47,7 @@ def git(*args: str) -> str | None:
             # sem quotepath=false, o git põe entre aspas e codifica nomes com acento
             ["git", "-c", "core.quotepath=false", *args],
             capture_output=True,
+            check=False,
             encoding="utf-8",
             errors="replace",
             timeout=60,
@@ -54,7 +59,11 @@ def git(*args: str) -> str | None:
 
 def eh_teste(caminho: str) -> bool:
     nome = caminho.rsplit("/", 1)[-1]
-    return caminho.startswith("tests/") or nome.startswith("test_") or nome.endswith("_test.py")
+    return (
+        caminho.startswith("tests/")
+        or nome.startswith("test_")
+        or nome.endswith("_test.py")
+    )
 
 
 def protegido(caminho: str) -> bool:
@@ -103,7 +112,8 @@ def main() -> int:
     asserts: dict[str, int] = {}
     for linha in corpo.splitlines():
         if linha.startswith("+++ "):
-            arquivo = linha[6:] if linha.startswith("+++ b/") else ""
+            # o git põe um tab depois de nomes com espaço
+            arquivo = linha[6:].removesuffix("\t") if linha.startswith("+++ b/") else ""
             continue
         if linha.startswith("--- "):
             continue
@@ -119,13 +129,16 @@ def main() -> int:
                 if padrao.search(texto):
                     violacoes.append(f"{arquivo}:{numero}: {motivo}")
             if STUB.search(texto) and not eh_teste(arquivo):
-                violacoes.append(f"{arquivo}:{numero}: stub (raise NotImplementedError)")
+                violacoes.append(f"{arquivo}:{numero}: stub (NotImplementedError)")
             if eh_teste(arquivo) and re.match(r"\s*assert\b", texto):
                 asserts[arquivo] = asserts.get(arquivo, 0) + 1
             numero += 1
-        elif linha.startswith("-"):
-            if eh_teste(arquivo) and re.match(r"\s*assert\b", linha[1:]):
-                asserts[arquivo] = asserts.get(arquivo, 0) - 1
+        elif (
+            linha.startswith("-")
+            and eh_teste(arquivo)
+            and re.match(r"\s*assert\b", linha[1:])
+        ):
+            asserts[arquivo] = asserts.get(arquivo, 0) - 1
 
     for arq, saldo in sorted(asserts.items()):
         if saldo < 0 and not args.poda:
