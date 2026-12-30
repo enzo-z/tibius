@@ -20,7 +20,7 @@ Ferramenta local para transcrever sessões de RPG de mesa (campanha em Exandria)
 
 ## Regras que valem sempre
 
-- Áudios e transcrições são privados e ficam nesta máquina.
+- Áudios e assinaturas de voz são privados e nunca saem desta máquina. O texto das transcrições só pode ir para o Claude, pela assinatura do Enzo e sem custo adicional. Ver `docs/adr/0001-texto-ao-claude-audio-local.md`.
 - O vault real (caminho em `.fabrica/config.json`) é somente leitura durante o desenvolvimento. Testes escrevem numa cópia em `tests/fixtures/vault/`.
 - Segredos (`HF_TOKEN` e afins) vêm de variável de ambiente; o repo guarda só `.env.example`.
 - Código em inglês, mensagens ao usuário em português.

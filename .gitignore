@@ -12,6 +12,11 @@
 *.m4a
 *.ogg
 *.mp4
+*.mkv
+*.webm
+*.flac
+*.aac
+*.opus
 models/
 trabalho/
 saida/
@@ -21,3 +26,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+
+# transcrições reais e golden: só nesta máquina (docs/adr/0002)
+legado/transcriber/transcricoes/
+tests/golden/*
+!tests/golden/manifesto.json
