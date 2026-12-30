@@ -1,0 +1,1 @@
+Nota sintética de lore.
