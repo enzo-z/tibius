@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 
 
@@ -68,11 +69,46 @@ ESCRITA_SHELL = re.compile(
 )
 
 
+def branch_atual(base: str) -> str:
+    try:
+        r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=base,
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def push_na_padrao(comando: str, base: str, padrao: str) -> bool:
+    """Verdadeiro quando algum `git push` do comando pode atualizar a branch padrão."""
+    for trecho in re.split(r"[;&|\n()]+", comando):
+        m = re.search(r"\bgit\b(?:\s+-\S+(?:\s+\S+)?)*?\s+push\b(.*)", trecho)
+        if not m:
+            continue
+        palavras = [w.strip("\"'") for w in m.group(1).split()]
+        palavras = [w for w in palavras if w and not re.match(r"^\d*[<>]", w)]
+        opcoes = [w for w in palavras if w.startswith("-")]
+        posicionais = [w for w in palavras if not w.startswith("-")]
+        if any(o in ("--all", "--mirror") for o in opcoes):
+            return True
+        refs = posicionais[1:]
+        na_padrao = branch_atual(base) == padrao
+        if not refs:
+            if na_padrao:
+                return True
+            continue
+        for ref in refs:
+            destino = ref.split(":")[-1].lstrip("+")
+            if destino.startswith("refs/heads/"):
+                destino = destino[len("refs/heads/"):]
+            if destino == padrao or (destino in ("HEAD", "@") and na_padrao):
+                return True
+    return False
+
+
 def checar_bash(comando: str, base: str, cfg: dict) -> str | None:
     padrao = re.escape(cfg.get("branch_padrao", "main"))
     regras = [
         (r"\bgit\s+push\b[^\n;&|]*(\s--force(?!-with-lease)\b|\s-f\b)", "push forçado sem --force-with-lease"),
-        (rf"\bgit\s+push\b[^\n;&|]*\s(?:[\w./-]+:)?{padrao}(?=\s|$)", "push direto na branch padrão"),
         (r"\bgit\s+reset\s+--hard\b", "git reset --hard"),
         (r"\bgit\s+clean\s+-[a-zA-Z]*f", "git clean -f"),
         (r"\bgit\s+branch\s+-D\b", "git branch -D"),
@@ -82,6 +118,9 @@ def checar_bash(comando: str, base: str, cfg: dict) -> str | None:
         (r"\bgh\s+pr\s+merge\b[^\n;&|]*--admin\b", "merge com --admin"),
         (r"\bgh\s+repo\s+delete\b", "apagar o repositório"),
     ]
+    if push_na_padrao(comando, base, cfg.get("branch_padrao", "main")):
+        return ("Barrado: push direto na branch padrão. Trabalhe numa branch ticket/<n>-<slug> "
+                "e abra um PR.")
     for padrao_re, motivo in regras:
         if re.search(padrao_re, comando):
             return f"Barrado: {motivo}. Se for mesmo necessário, estacione o ticket para o Enzo."
