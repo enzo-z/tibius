@@ -40,7 +40,12 @@ STUB = re.compile(r"raise\s+NotImplementedError\b")
 def git(*args: str) -> str | None:
     try:
         r = subprocess.run(
-            ["git", *args], capture_output=True, encoding="utf-8", errors="replace", timeout=60
+            # sem quotepath=false, o git põe entre aspas e codifica nomes com acento
+            ["git", "-c", "core.quotepath=false", *args],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
         )
     except (OSError, subprocess.SubprocessError):
         return None
