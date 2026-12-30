@@ -4,6 +4,7 @@
 Lê o JSON do hook no stdin. Sai com 2 e o motivo no stderr para barrar, 0 para deixar passar.
 Sem dependências. Falha aberta só quando a entrada não é um JSON de hook reconhecível.
 """
+
 from __future__ import annotations
 
 import json
@@ -84,21 +85,38 @@ def normalizar_powershell(comando: str) -> str:
     """Reduz o comando do PowerShell à forma que as regras escritas para o Bash reconhecem."""
     c = re.sub(r"`\r?\n", " ", comando)
     # Executáveis não diferenciam maiúsculas e podem vir com .exe, aspas ou caminho completo.
-    c = re.sub(r"\"[^\"\n]*[\\/](git|gh)(?:\.exe)?\"|'[^'\n]*[\\/](git|gh)(?:\.exe)?'",
-               lambda m: (m.group(1) or m.group(2)).lower(), c, flags=re.IGNORECASE)
-    c = re.sub(r"([\"']?)\b(git|gh)(?:\.exe)?\1(?=\s)", lambda m: m.group(2).lower(), c, flags=re.IGNORECASE)
+    c = re.sub(
+        r"\"[^\"\n]*[\\/](git|gh)(?:\.exe)?\"|'[^'\n]*[\\/](git|gh)(?:\.exe)?'",
+        lambda m: (m.group(1) or m.group(2)).lower(),
+        c,
+        flags=re.IGNORECASE,
+    )
+    c = re.sub(
+        r"([\"']?)\b(git|gh)(?:\.exe)?\1(?=\s)",
+        lambda m: m.group(2).lower(),
+        c,
+        flags=re.IGNORECASE,
+    )
     # Descartar ou juntar fluxos não escreve em arquivo.
     return re.sub(r"[\d*]?>{1,2}\s*(?:\$null\b|&\d)", " ", c, flags=re.IGNORECASE)
 
 
 def checar_powershell(comando: str, base: str, cfg: dict) -> str | None:
-    return checar_bash(normalizar_powershell(comando), base, cfg, (ESCRITA_SHELL, ESCRITA_POWERSHELL))
+    return checar_bash(
+        normalizar_powershell(comando), base, cfg, (ESCRITA_SHELL, ESCRITA_POWERSHELL)
+    )
 
 
 def branch_atual(base: str) -> str:
     try:
-        r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=base,
-                           capture_output=True, text=True, timeout=10)
+        r = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=base,
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=10,
+        )
     except (OSError, subprocess.SubprocessError):
         return ""
     return r.stdout.strip() if r.returncode == 0 else ""
@@ -123,46 +141,67 @@ def push_na_padrao(comando: str, base: str, padrao: str) -> bool:
                 return True
             continue
         for ref in refs:
-            destino = ref.split(":")[-1].lstrip("+")
-            if destino.startswith("refs/heads/"):
-                destino = destino[len("refs/heads/"):]
+            destino = ref.split(":")[-1].lstrip("+").removeprefix("refs/heads/")
             if destino == padrao or (destino in ("HEAD", "@") and na_padrao):
                 return True
     return False
 
 
-def checar_bash(comando: str, base: str, cfg: dict,
-                escritas: tuple[re.Pattern[str], ...] = (ESCRITA_SHELL,)) -> str | None:
-    padrao = re.escape(cfg.get("branch_padrao", "main"))
+def checar_bash(
+    comando: str,
+    base: str,
+    cfg: dict,
+    escritas: tuple[re.Pattern[str], ...] = (ESCRITA_SHELL,),
+) -> str | None:
     regras = [
-        (r"\bgit\s+push\b[^\n;&|]*(\s--force(?!-with-lease)\b|\s-f\b)", "push forçado sem --force-with-lease"),
+        (
+            r"\bgit\s+push\b[^\n;&|]*(\s--force(?!-with-lease)\b|\s-f\b)",
+            "push forçado sem --force-with-lease",
+        ),
         (r"\bgit\s+reset\s+--hard\b", "git reset --hard"),
         (r"\bgit\s+clean\s+-[a-zA-Z]*f", "git clean -f"),
         (r"\bgit\s+branch\s+-D\b", "git branch -D"),
-        (r"\bgit\s+(checkout|restore)\s+\.(\s|$)", "descartar todas as mudanças locais"),
+        (
+            r"\bgit\s+(checkout|restore)\s+\.(\s|$)",
+            "descartar todas as mudanças locais",
+        ),
         (r"\bgit\s+worktree\s+remove\b[^\n;&|]*--force", "remover worktree à força"),
         (r"--no-verify\b", "pular verificações com --no-verify"),
         (r"\bgh\s+pr\s+merge\b[^\n;&|]*--admin\b", "merge com --admin"),
         (r"\bgh\s+repo\s+delete\b", "apagar o repositório"),
     ]
     if push_na_padrao(comando, base, cfg.get("branch_padrao", "main")):
-        return ("Barrado: push direto na branch padrão. Trabalhe numa branch ticket/<n>-<slug> "
-                "e abra um PR.")
+        return (
+            "Barrado: push direto na branch padrão. Trabalhe numa branch ticket/<n>-<slug> "
+            "e abra um PR."
+        )
     for padrao_re, motivo in regras:
         if re.search(padrao_re, comando):
             return f"Barrado: {motivo}. Se for mesmo necessário, estacione o ticket para o Enzo."
     if re.search(r"\bgh\s+pr\s+merge\b", comando) and nivel(base) < 2:
-        return ("Barrado: merge no nível de confiança 1. Marque o PR como ready-for-human; "
-                "quem faz o merge é o Enzo.")
-    if "poda-de-testes" in comando and os.path.exists(os.path.join(base, ".fabrica", "em-execucao")):
-        return ("Barrado: o label poda-de-testes libera a remoção de testes no CI. "
-                "Só o Enzo o aplica, depois de ler o PR de poda.")
+        return (
+            "Barrado: merge no nível de confiança 1. Marque o PR como ready-for-human; "
+            "quem faz o merge é o Enzo."
+        )
+    if "poda-de-testes" in comando and os.path.exists(
+        os.path.join(base, ".fabrica", "em-execucao")
+    ):
+        return (
+            "Barrado: o label poda-de-testes libera a remoção de testes no CI. "
+            "Só o Enzo o aplica, depois de ler o PR de poda."
+        )
     vault = cfg.get("vault_real")
     if vault:
         nome = os.path.basename(normalizar(vault))
-        if nome and nome.lower() in comando.lower() and any(e.search(comando) for e in escritas):
-            return ("Barrado: comando de escrita que menciona o vault real. "
-                    "Durante o desenvolvimento escreva só em tests/fixtures/vault/.")
+        if (
+            nome
+            and nome.lower() in comando.lower()
+            and any(e.search(comando) for e in escritas)
+        ):
+            return (
+                "Barrado: comando de escrita que menciona o vault real. "
+                "Durante o desenvolvimento escreva só em tests/fixtures/vault/."
+            )
     return None
 
 
@@ -176,8 +215,10 @@ def checar_escrita(caminho: str, base: str, cfg: dict) -> str | None:
     if os.path.exists(os.path.join(base, ".fabrica", "em-execucao")):
         for p in PROTEGIDOS:
             if dentro(alvo, os.path.join(base, p)):
-                return (f"Barrado: {p} é caminho protegido durante uma execução da fábrica. "
-                        "Abra um ticket ready-for-human com a mudança proposta.")
+                return (
+                    f"Barrado: {p} é caminho protegido durante uma execução da fábrica. "
+                    "Abra um ticket ready-for-human com a mudança proposta."
+                )
     return None
 
 
@@ -196,7 +237,11 @@ def main() -> int:
     elif ferramenta == "PowerShell":
         motivo = checar_powershell(str(entrada.get("command", "")), base, cfg)
     elif ferramenta in ("Write", "Edit", "NotebookEdit"):
-        motivo = checar_escrita(str(entrada.get("file_path") or entrada.get("notebook_path") or ""), base, cfg)
+        motivo = checar_escrita(
+            str(entrada.get("file_path") or entrada.get("notebook_path") or ""),
+            base,
+            cfg,
+        )
     if motivo:
         print(motivo, file=sys.stderr)
         return 2
