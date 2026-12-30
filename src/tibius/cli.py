@@ -1,0 +1,69 @@
+"""Development command: transcribes an excerpt and publishes it to a test vault."""
+
+import argparse
+import sys
+from pathlib import Path
+
+from tibius.core import Core
+from tibius.errors import TibiusError
+from tibius.faster_whisper_engine import FasterWhisperTranscriber
+from tibius.publisher import Publisher, read_forbidden_vault
+
+PROJECT = Path(__file__).resolve().parents[2]
+CONFIG = PROJECT / ".fabrica" / "config.json"
+
+
+def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        # the Windows console may not have every character of a file name
+        stream.reconfigure(errors="replace")
+    options = _parse(argv)
+    try:
+        core = Core(
+            work_dir=options.trabalho,
+            publisher=Publisher(options.vault, read_forbidden_vault(config)),
+            transcriber=FasterWhisperTranscriber(options.modelo),
+        )
+        job = core.prepare(options.gravacao, options.inicio, options.fim)
+        print("Transcrevendo o trecho. Isso pode demorar.", flush=True)
+        core.run(job)
+        print(f"Nota publicada em {core.publish(job)}")
+    except TibiusError as error:
+        print(error, file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"Falha ao ler ou gravar um arquivo: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print(
+            "Interrompido. Rode o mesmo comando para continuar de onde parou.",
+            file=sys.stderr,
+        )
+        return 130
+    return 0
+
+
+def _parse(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="tibius",
+        description="Transcreve um trecho e publica a nota na cópia de teste do vault.",
+    )
+    parser.add_argument("gravacao", type=Path, help="arquivo de áudio ou vídeo")
+    parser.add_argument("--inicio", required=True, help="HH:MM:SS ou MM:SS")
+    parser.add_argument("--fim", required=True, help="HH:MM:SS ou MM:SS")
+    parser.add_argument(
+        "--modelo", default="small", help="modelo do Whisper (padrão: %(default)s)"
+    )
+    parser.add_argument(
+        "--vault",
+        type=Path,
+        default=PROJECT / "tests" / "fixtures" / "vault",
+        help="cópia de teste do vault",
+    )
+    parser.add_argument(
+        "--trabalho",
+        type=Path,
+        default=PROJECT / "trabalho" / "transcricoes",
+        help="pasta dos checkpoints",
+    )
+    return parser.parse_args(argv)

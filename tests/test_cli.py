@@ -1,0 +1,83 @@
+"""The development command: arguments, refusals and messages. No model is loaded."""
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from tibius.cli import main
+
+
+@pytest.fixture
+def config(tmp_path, real_vault):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"vault_real": str(real_vault)}), encoding="utf-8")
+    return path
+
+
+def arguments(recording, vault, tmp_path, start="00:00:30", end="00:00:45"):
+    return [
+        str(recording),
+        *("--inicio", start),
+        *("--fim", end),
+        *("--vault", str(vault)),
+        *("--trabalho", str(tmp_path / "trabalho")),
+    ]
+
+
+def test_bad_timing_ends_with_a_message_and_an_error_code(
+    config, recording, vault, tmp_path, capsys
+):
+    code = main(arguments(recording, vault, tmp_path, end="00:09:00"), config)
+
+    assert code == 1
+    assert "a gravação termina em 00:01:00" in capsys.readouterr().err
+    assert not (tmp_path / "trabalho").exists()
+
+
+def test_the_configured_real_vault_is_refused(
+    config, recording, real_vault, tmp_path, capsys
+):
+    code = main(arguments(recording, real_vault, tmp_path), config)
+
+    assert code == 1
+    assert "vault real" in capsys.readouterr().err
+    assert not (tmp_path / "trabalho").exists()
+
+
+@pytest.mark.parametrize("content", [None, "{", "{}", '{"vault_real": ""}'])
+def test_nothing_is_published_without_knowing_the_real_vault(
+    recording, vault, tmp_path, capsys, content
+):
+    config = tmp_path / "outra.json"
+    if content is not None:
+        config.write_text(content, encoding="utf-8")
+
+    code = main(arguments(recording, vault, tmp_path), config)
+
+    assert code == 1
+    assert "vault real" in capsys.readouterr().err
+
+
+def test_a_name_the_console_cannot_show_does_not_break_the_message(
+    config, vault, tmp_path
+):
+    missing = tmp_path / "Sessão ő.mp4"  # not in cp1252, the usual console encoding
+    code = """
+import sys
+from pathlib import Path
+from tibius.cli import main
+sys.exit(main(sys.argv[2:], Path(sys.argv[1])))
+"""
+
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(config), *arguments(missing, vault, tmp_path)],
+        capture_output=True,
+        env=os.environ | {"PYTHONIOENCODING": "cp1252"},
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "Gravação não encontrada" in result.stderr.decode("cp1252")
