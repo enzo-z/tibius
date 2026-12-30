@@ -25,3 +25,17 @@ Ferramenta local para transcrever sessões de RPG de mesa (campanha em Exandria)
 - Segredos (`HF_TOKEN` e afins) vêm de variável de ambiente; o repo guarda só `.env.example`.
 - Código em inglês, mensagens ao usuário em português.
 - Afirmação de "passou" vem acompanhada do comando rodado e da saída, na mesma mensagem.
+
+## Agent skills
+
+### Issue tracker
+
+Specs e tickets vivem no GitHub Issues de `enzo-z/tibius`, via `gh`. Ver `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Os cinco papéis canônicos, com os nomes padrão. Ver `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Contexto único: `GLOSSARY.md` e `docs/adr/` na raiz. Ver `docs/agents/domain.md`.
