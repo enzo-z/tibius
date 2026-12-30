@@ -5,6 +5,7 @@ Só age quando o marcador .fabrica/em-execucao existe, então conversas normais 
 Barra o encerramento (saída 2) enquanto houver trabalho não commitado ou o marcador não for removido.
 O próprio Claude Code encerra o turno após oito bloqueios seguidos sem chamada de ferramenta.
 """
+
 import json
 import os
 import subprocess
@@ -22,7 +23,12 @@ def main() -> int:
         return 0
     try:
         sujo = subprocess.run(
-            ["git", "status", "--porcelain"], cwd=base, capture_output=True, text=True, timeout=30
+            ["git", "status", "--porcelain"],
+            cwd=base,
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=30,
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         sujo = ""
