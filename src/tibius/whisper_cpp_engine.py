@@ -14,6 +14,8 @@ from tibius.engines import Segment, with_lost_speech
 from tibius.errors import TibiusError
 
 DEFAULT_MODEL = "large-v3-q8_0"
+# The ones that scripts/build_whisper_cpp.sh leaves in the folder.
+_BUILT_MODELS = ("large-v3", DEFAULT_MODEL)
 
 _VAD_MODEL = "ggml-silero-v6.2.0.bin"
 # Longer silences or margins than these made whisper.cpp skip up to 30 s of speech at
@@ -21,6 +23,7 @@ _VAD_MODEL = "ggml-silero-v6.2.0.bin"
 _VAD_OPTIONS = ("-vt", "0.5", "-vspd", "250", "-vsd", "100", "-vp", "200")
 # Finds what was lost: pauses are left out, or they would look like lost speech.
 _LOSS_OPTIONS = ("-vt", "0.5", "-vspd", "250", "-vsd", "500", "-vp", "0")
+_SPEECH_COUNT = re.compile(r"^Detected (\d+) speech segments", re.MULTILINE)
 _SPEECH = re.compile(
     r"^Speech segment \d+: start = ([\d.]+), end = ([\d.]+)", re.MULTILINE
 )
@@ -38,8 +41,8 @@ class WhisperCppTranscriber:
     def transcribe(self, audio: Path) -> list[Segment]:
         cli = self._need("whisper-cli.exe")
         detector = self._need("whisper-vad-speech-segments.exe")
-        model = self._need(f"ggml-{self.model}.bin")
         vad = self._need(_VAD_MODEL)
+        model = self._need_model()
 
         printed = _run(
             [cli, "-m", model, "-l", "pt", "-bs", "5", "-bo", "5"]
@@ -60,6 +63,22 @@ class WhisperCppTranscriber:
                 "ambiente TIBIUS_WHISPER_CPP."
             )
         return path
+
+    def _need_model(self) -> Path:
+        name = f"ggml-{self.model}.bin"
+        if self.model in _BUILT_MODELS or (self.folder / name).is_file():
+            return self._need(name)
+        present = sorted(
+            file.stem.removeprefix("ggml-")
+            for file in self.folder.glob("ggml-*.bin")
+            if file.name != _VAD_MODEL
+        )
+        raise TibiusError(
+            f'O modelo "{self.model}" não está na pasta do whisper.cpp '
+            f"({self.folder}). Modelos que estão nela: "
+            f"{', '.join(present) or 'nenhum'}. Escolha um deles ou use "
+            "--motor faster-whisper, que baixa outros modelos no primeiro uso."
+        )
 
 
 def _run(command: list[Path | str], audio: Path, needs_gpu: bool = False) -> str:
@@ -110,17 +129,33 @@ def _follow_log(log: Iterable[str], needs_gpu: bool) -> str:
 
 
 def _read_segments(printed: str) -> list[Segment]:
-    return [
-        Segment(
-            heard["offsets"]["from"] / 1000,
-            heard["offsets"]["to"] / 1000,
-            heard["text"].strip(),
-        )
-        for heard in json.loads(printed, strict=False)["transcription"]
-        if heard["text"].strip()
-    ]
+    try:
+        return [
+            Segment(
+                heard["offsets"]["from"] / 1000,
+                heard["offsets"]["to"] / 1000,
+                heard["text"].strip(),
+            )
+            for heard in json.loads(printed, strict=False)["transcription"]
+            if heard["text"].strip()
+        ]
+    except (ValueError, KeyError, TypeError) as error:
+        raise _unreadable("whisper-cli") from error
 
 
 def _read_speech(printed: str) -> list[tuple[float, float]]:
     """The program counts in hundredths of a second."""
-    return [(float(a) / 100, float(b) / 100) for a, b in _SPEECH.findall(printed)]
+    speech = [(float(a) / 100, float(b) / 100) for a, b in _SPEECH.findall(printed)]
+    count = _SPEECH_COUNT.search(printed)
+    # otherwise lost speech would pass for silence
+    if count is None or int(count[1]) != len(speech):
+        raise _unreadable("whisper-vad-speech-segments")
+    return speech
+
+
+def _unreadable(program: str) -> TibiusError:
+    return TibiusError(
+        f"O whisper.cpp terminou, mas a resposta do programa {program} veio vazia ou "
+        "incompleta. Confira se há espaço livre no disco e tente de novo. Se repetir, "
+        "monte o motor outra vez com scripts/build_whisper_cpp.sh."
+    )

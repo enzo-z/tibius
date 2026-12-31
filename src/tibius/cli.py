@@ -53,6 +53,11 @@ def build_transcriber(engine: str, model: str | None = None) -> Transcriber:
     chosen = {"model": model} if model else {}
     if engine == "faster-whisper":
         return FasterWhisperTranscriber(**chosen)
+    if engine != "whisper.cpp":
+        raise TibiusError(
+            f'Motor de transcrição desconhecido: "{engine}". Use um destes: '
+            f"{', '.join(ENGINES)}."
+        )
     folder = os.environ.get("TIBIUS_WHISPER_CPP")
     return WhisperCppTranscriber(
         Path(folder) if folder else PROJECT / "trabalho" / "ferramentas/whisper.cpp",
