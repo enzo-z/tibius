@@ -249,6 +249,19 @@ def test_a_video_that_goes_on_without_sound_ends_with_the_sound(
         make_core().prepare(silent_end, start="00:00:35", end="00:00:45")
 
 
+def test_sound_that_ends_just_before_the_video_does_not_shorten_the_recording(
+    make_core, recording, tmp_path
+):
+    """The player shows 00:01:00, so that is a fair end to ask for."""
+    video = copy_packets(recording, tmp_path / "video.mkv", drop=(59.5, 61))
+    core = make_core()
+
+    job = core.prepare(video, start="00:00:30", end="00:01:00")
+    core.run(job)
+
+    assert "**00:00:37** fala número 1" in core.publish(job).read_text(encoding="utf-8")
+
+
 def test_a_recording_that_does_not_start_at_zero_is_timed_from_its_start(
     make_core, tmp_path
 ):
