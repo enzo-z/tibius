@@ -10,15 +10,21 @@ from tibius.publisher import Publisher
 FIXTURE_VAULT = Path(__file__).parent / "fixtures" / "vault"
 
 
+def copy_vault(target: Path) -> Path:
+    # the development command leaves its notes in the fixture, outside git
+    generated = shutil.ignore_patterns("*-Transcricao.md")
+    return Path(shutil.copytree(FIXTURE_VAULT, target, ignore=generated))
+
+
 @pytest.fixture
 def vault(tmp_path):
-    return Path(shutil.copytree(FIXTURE_VAULT, tmp_path / "vault"))
+    return copy_vault(tmp_path / "vault")
 
 
 @pytest.fixture
 def real_vault(tmp_path):
     """A stand-in for the vault that must never be written. The true one is not touched."""
-    return Path(shutil.copytree(FIXTURE_VAULT, tmp_path / "Vault Real"))
+    return copy_vault(tmp_path / "Vault Real")
 
 
 @pytest.fixture
