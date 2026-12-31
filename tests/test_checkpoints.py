@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 from support import ToneTranscriber
@@ -67,6 +68,21 @@ def test_running_again_repeats_nothing(make_core, recording):
     again = make_core(transcriber)
     again.run(again.prepare(recording, **EXCERPT))
 
+    assert transcriber.calls == 1
+    assert {path: path.stat().st_mtime_ns for path in job.folder.iterdir()} == before
+
+
+def test_a_path_typed_in_another_case_is_the_same_recording(make_core, recording):
+    transcriber = ToneTranscriber()
+    core = make_core(transcriber)
+    job = core.prepare(recording, **EXCERPT)
+    core.run(job)
+    before = {path: path.stat().st_mtime_ns for path in job.folder.iterdir()}
+
+    again = core.prepare(Path(str(recording).swapcase()), **EXCERPT)
+    core.run(again)
+
+    assert again.folder.samefile(job.folder)
     assert transcriber.calls == 1
     assert {path: path.stat().st_mtime_ns for path in job.folder.iterdir()} == before
 

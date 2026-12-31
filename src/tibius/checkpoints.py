@@ -1,6 +1,7 @@
 """Stage results on disk, each with the record of what produced it."""
 
 import json
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,8 @@ class Checkpoints:
         """The output of a completed stage, or None if it has to be done."""
         checkpoint = self._read(stage)
         output = checkpoint.pop("output", None)
-        return output if checkpoint == self._header(stage, origin) else None
+        expected = self._header(stage, origin)
+        return output if _comparable(checkpoint) == _comparable(expected) else None
 
     def load_outdated(self, stage: str) -> Any | None:
         """The last output of a stage, whatever produced it."""
@@ -68,3 +70,12 @@ class Checkpoints:
 
     def _path(self, stage: str) -> Path:
         return self._folder / f"{stage}.json"
+
+
+def _comparable(header: dict[str, Any]) -> dict[str, Any]:
+    """The header without the case in which the path was typed: Windows ignores it."""
+    match header:
+        case {"recording": {"path": str(path)} as recording}:
+            same_case = recording | {"path": os.path.normcase(path)}
+            return header | {"recording": same_case}
+    return header
