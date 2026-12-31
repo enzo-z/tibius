@@ -251,3 +251,32 @@ def test_an_interruption_does_not_wait_for_the_voices_nor_let_them_be_written(
         thread.join(30)
 
     assert sorted(job.folder.iterdir()) == before
+
+
+@pytest.mark.parametrize(
+    ("model", "participants"), [("vozes-b", 5), ("vozes-a", 6), ("vozes-a", None)]
+)
+def test_voices_told_apart_in_another_way_are_not_published(
+    make_core, record, model, participants
+):
+    """What was asked for has to be processed before it can go to the vault."""
+    recording, excerpt = record((31, 32, 1000)), {"start": "00:30", "end": "01:00"}
+    core = make_core(diarizer=ToneDiarizer("vozes-a"))
+    core.run(core.prepare(recording, **excerpt, participants=5))
+
+    other = make_core(diarizer=ToneDiarizer(model))
+    with pytest.raises(TibiusError, match="ainda não foi transcrito"):
+        other.publish(other.prepare(recording, **excerpt, participants=participants))
+
+
+def test_voices_told_apart_again_reach_the_note(make_core, record):
+    """The same engine may answer differently, as after an update."""
+    recording = record((31, 32, 1000), (33, 34, 2000))
+    core = make_core()
+    job = core.prepare(recording, start="00:30", end="01:00")
+    core.run(job)
+    (job.folder / "diarization.json").unlink()
+
+    body = body_of(make_core(diarizer=ToneDiarizer(unknown=(2000,))), recording)
+
+    assert body[::2] == ["**Voz 1**", "**Voz desconhecida**"]
