@@ -6,7 +6,7 @@ import time
 import pytest
 from support import ToneDiarizer, ToneTranscriber, make_recording
 
-from tibius.engines import Turn
+from tibius.engines import Segment, Turn
 from tibius.errors import TibiusError
 
 
@@ -61,49 +61,108 @@ def test_a_speech_whose_voice_cannot_be_told_is_marked_as_unknown(make_core, rec
     ]
 
 
+class ScriptedDiarizer(ToneDiarizer):
+    """Tells the voices as written in the test."""
+
+    def __init__(self, *turns):
+        super().__init__()
+        self.turns = [Turn(*turn) for turn in turns]
+
+    def diarize(self, audio, participants):
+        self.participants.append(participants)
+        return self.turns
+
+
+class ScriptedTranscriber(ToneTranscriber):
+    """Hears a single speech, with the edges written in the test."""
+
+    def __init__(self, start, end):
+        super().__init__()
+        self.speech = Segment(start, end, "fala")
+
+    def transcribe(self, audio):
+        return [self.speech]
+
+
 @pytest.mark.parametrize(
-    ("turns", "voice"),
+    ("speech", "turns", "voice"),
     [
-        pytest.param([Turn(0, 5, "A")], "Voz 1", id="one voice, all along"),
-        pytest.param([Turn(0, 1, "A")], "Voz 1", id="speech followed by a pause"),
-        pytest.param([Turn(0, 3, "A"), Turn(3, 5, "B")], "Voz 1", id="mostly one"),
+        pytest.param((0, 5), [(0, 5, "A")], "Voz 1", id="one voice, all along"),
+        pytest.param((5, 10), [(0, 60, "A")], "Voz 1", id="part of a long turn"),
+        pytest.param((0, 5), [(0, 1, "A")], "Voz 1", id="followed by a pause"),
         pytest.param(
-            [Turn(0, 1, "B"), Turn(1, 3, "A"), Turn(3, 4, "B"), Turn(4, 5, "A")],
-            "Voz 1",
-            id="mostly one, in pieces",
+            (0, 5), [(0, 3, "A"), (3, 5, "B")], "Voz 1", id="three fifths of one"
         ),
         pytest.param(
-            [Turn(0, 2.5, "A"), Turn(2.5, 5, "B")],
+            (0, 5),
+            [(0, 1, "B"), (1, 3, "A"), (3, 4, "B"), (4, 5, "A")],
+            "Voz 1",
+            id="three fifths of one, in pieces",
+        ),
+        # the engines disagree on the edges by a few tenths of a second
+        pytest.param(
+            (5, 7), [(0, 5.3, "B"), (5.3, 9, "A")], "Voz 1", id="edge of a neighbor"
+        ),
+        pytest.param((5, 5.6), [(5.3, 5.9, "A")], "Voz 1", id="short and shifted"),
+        pytest.param((5, 9), [(5.3, 6.5, "A")], "Voz 1", id="shifted, then a pause"),
+        pytest.param(
+            (0, 5), [(4, 9, "A")], "Voz desconhecida", id="neighbor begins at the end"
+        ),
+        pytest.param(
+            (5, 10), [(1, 6, "A")], "Voz desconhecida", id="neighbor ends at the start"
+        ),
+        pytest.param(
+            (0, 5), [(2, 3.5, "A")], "Voz desconhecida", id="short aside in the middle"
+        ),
+        pytest.param(
+            (0, 5), [(0, 0.5, "A")], "Voz desconhecida", id="a sound at the start"
+        ),
+        pytest.param(
+            (0, 5),
+            [(0, 2.55, "A"), (2.55, 5, "B")],
+            "Voz desconhecida",
+            id="51 to 49",
+        ),
+        pytest.param(
+            (0, 5),
+            [(0, 2.5, "A"), (2.5, 5, "B")],
             "Voz desconhecida",
             id="as much of one as of the other",
         ),
+        # in floating point, one of these halves comes out longer than the other
         pytest.param(
-            [Turn(0, 2, "A"), Turn(2, 3.5, "B"), Turn(3.5, 5, "C")],
+            (0.1, 1.7),
+            [(0.1, 0.9, "A"), (0.9, 1.7, "B")],
+            "Voz desconhecida",
+            id="a tie that is not round",
+        ),
+        pytest.param(
+            (0, 5),
+            [(0, 2, "A"), (2, 3.5, "B"), (3.5, 5, "C")],
             "Voz desconhecida",
             id="nobody speaks for most of it",
         ),
+        pytest.param((0, 5), [(5, 9, "A")], "Voz desconhecida", id="somebody after"),
+        pytest.param((0, 5), [], "Voz desconhecida", id="no voice at all"),
+        # an instant, when the engine gives the same time to both edges
+        pytest.param((5, 5), [(0, 9, "A")], "Voz 1", id="instant in a turn"),
         pytest.param(
-            [Turn(4.8, 9, "A")], "Voz desconhecida", id="only the edge of a neighbor"
+            (5, 5),
+            [(0, 5, "A"), (5, 9, "B")],
+            "Voz desconhecida",
+            id="instant between two turns",
         ),
-        pytest.param([Turn(5, 9, "A")], "Voz desconhecida", id="somebody else, after"),
-        pytest.param([], "Voz desconhecida", id="no voice at all"),
+        pytest.param(
+            (5, 5), [(6, 9, "A")], "Voz desconhecida", id="instant in silence"
+        ),
     ],
 )
 def test_a_voice_is_only_given_to_a_speech_that_is_clearly_its_own(
-    make_core, record, turns, voice
+    make_core, record, speech, turns, voice
 ):
-    """The speech goes from 0 to 5 seconds of the excerpt."""
+    core = make_core(ScriptedTranscriber(*speech), ScriptedDiarizer(*turns))
 
-    class ScriptedDiarizer(ToneDiarizer):
-        def diarize(self, audio, participants):
-            return turns
-
-    recording = record((30, 35, 1000))
-
-    [heading, speech] = body_of(make_core(diarizer=ScriptedDiarizer()), recording)
-
-    assert heading == f"**{voice}**"
-    assert speech == "**00:00:30** fala número 1"
+    assert body_of(core, record())[0] == f"**{voice}**"
 
 
 def test_each_recording_of_a_session_has_its_own_voices(make_core, record):

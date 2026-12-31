@@ -5,9 +5,20 @@ from dataclasses import dataclass
 
 from tibius.engines import Segment, Turn
 
-# The voice must be there for at least this part of the speech. Engines place the edges
-# of a speech imprecisely, so it often touches a bit of the turn of somebody else.
-_LEAST_PRESENCE = 0.2
+# How a voice is given to a speech. It is recorded with the result, so that a change here
+# redoes what depends on it. Raise "version" when the logic changes and not the numbers.
+RULE = {
+    "version": 2,
+    # of all the time with a voice, the part that has to be of the one that is chosen
+    "least_share": 0.6,
+    # of the whole speech, the part in which that voice has to be there...
+    "least_presence": 0.5,
+    # ...or, if it starts together with the speech, as when a pause follows it
+    "least_presence_from_start": 0.2,
+    # seconds by which engines may misplace the edges of a speech
+    "edge": 0.3,
+}
+_ROUNDING = 1e-6  # seconds
 
 
 @dataclass(frozen=True)
@@ -38,15 +49,27 @@ def join_voices(segments: list[Segment], turns: list[Turn]) -> list[Speech]:
 
 
 def _voice_of(segment: Segment, turns: list[Turn]) -> str | None:
-    """The voice that speaks for most of the segment, if there is one."""
+    """The voice that is clearly the one of the segment, if there is one."""
+    start, end = segment.start, segment.end
+    if start >= end:  # an instant: whoever speaks around it
+        start, end = start - RULE["edge"], start + RULE["edge"]
     presence: defaultdict[str, float] = defaultdict(float)
     for turn in turns:
-        shared = min(segment.end, turn.end) - max(segment.start, turn.start)
+        shared = min(end, turn.end) - max(start, turn.start)
         if shared > 0:
             presence[turn.voice] += shared
     if not presence:
         return None
     voice, longest = max(presence.items(), key=lambda item: item[1])
-    enough = longest >= _LEAST_PRESENCE * (segment.end - segment.start)
-    majority = longest > sum(presence.values()) / 2
-    return voice if enough and majority else None
+    # A turn that comes from before the speech or goes on after it may be of somebody
+    # else, touching a speech whose own voice was not recognized.
+    from_start = any(
+        turn.voice == voice
+        and abs(turn.start - start) <= RULE["edge"] + _ROUNDING
+        and turn.end <= end + RULE["edge"] + _ROUNDING
+        for turn in turns
+    )
+    needed = RULE["least_presence_from_start" if from_start else "least_presence"]
+    present = longest >= needed * (end - start) - _ROUNDING
+    stands_out = longest >= RULE["least_share"] * sum(presence.values()) - _ROUNDING
+    return voice if present and stands_out else None
