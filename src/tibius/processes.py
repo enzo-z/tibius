@@ -17,7 +17,8 @@ _user32 = ctypes.WinDLL("user32")
 
 _PROCESS_TERMINATE = 0x0001
 _PROCESS_SET_QUOTA = 0x0100
-_BASIC_ACCOUNTING = 1
+_SYNCHRONIZE = 0x00100000
+_PROCESS_LIST = 3
 _EXTENDED_LIMITS = 9
 _KILL_ON_JOB_CLOSE = 0x2000
 _SM_SHUTTINGDOWN = 0x2000
@@ -50,16 +51,12 @@ class _ExtendedLimits(ctypes.Structure):
     ]
 
 
-class _Accounting(ctypes.Structure):
+class _ProcessList(ctypes.Structure):
     _fields_ = [
-        ("TotalUserTime", wintypes.LARGE_INTEGER),
-        ("TotalKernelTime", wintypes.LARGE_INTEGER),
-        ("ThisPeriodTotalUserTime", wintypes.LARGE_INTEGER),
-        ("ThisPeriodTotalKernelTime", wintypes.LARGE_INTEGER),
-        ("TotalPageFaultCount", wintypes.DWORD),
-        ("TotalProcesses", wintypes.DWORD),
-        ("ActiveProcesses", wintypes.DWORD),
-        ("TotalTerminatedProcesses", wintypes.DWORD),
+        ("NumberOfAssignedProcesses", wintypes.DWORD),
+        ("NumberOfProcessIdsInList", wintypes.DWORD),
+        # far more than an engine launches
+        ("ProcessIdList", ctypes.c_size_t * 1024),
     ]
 
 
@@ -92,30 +89,42 @@ class ProcessGroup:
         """End every process of the group; when this returns, none is left."""
         if self._handle is None:
             return
-        _checked(_kernel32.TerminateJobObject(self._handle, 1))
-        limit = time.monotonic() + _PATIENCE
-        while self._count():
-            if time.monotonic() > limit:
-                raise TibiusError(
-                    "Um processo da transcrição não terminou, e a placa de vídeo pode "
-                    "continuar ocupada. Se continuar assim, reinicie o computador."
-                )
-            time.sleep(0.01)
+        # The group counts as empty before its processes have let go of their memory, so
+        # each one is waited for. They are found first: ended ones leave the list.
+        processes = self._open_processes()
+        try:
+            _checked(_kernel32.TerminateJobObject(self._handle, 1))
+            limit = time.monotonic() + _PATIENCE
+            for process in processes:
+                left = max(0, int((limit - time.monotonic()) * 1000))
+                if _kernel32.WaitForSingleObject(process, left) != 0:
+                    raise TibiusError(
+                        "Um processo da transcrição não terminou, e a placa de vídeo "
+                        "pode continuar ocupada. Se continuar assim, reinicie o "
+                        "computador."
+                    )
+        finally:
+            for process in processes:
+                _kernel32.CloseHandle(process)
         _kernel32.CloseHandle(self._handle)
         self._handle = None
 
-    def _count(self) -> int:
-        accounting = _Accounting()
+    def _open_processes(self) -> list[wintypes.HANDLE]:
+        found = _ProcessList()
         _checked(
             _kernel32.QueryInformationJobObject(
                 self._handle,
-                _BASIC_ACCOUNTING,
-                ctypes.byref(accounting),
-                ctypes.sizeof(accounting),
+                _PROCESS_LIST,
+                ctypes.byref(found),
+                ctypes.sizeof(found),
                 None,
             )
         )
-        return accounting.ActiveProcesses
+        handles = (
+            _kernel32.OpenProcess(_SYNCHRONIZE, False, process_id)
+            for process_id in found.ProcessIdList[: found.NumberOfProcessIdsInList]
+        )
+        return [wintypes.HANDLE(handle) for handle in handles if handle]
 
 
 def shutting_down() -> bool:

@@ -195,6 +195,7 @@ class ObservedTranscriber(ToneTranscriber):
 
 _ENDLESS_PROGRAM = """
 import os, time
+model = b"x" * (500 << 20)  # as large as a model, which takes a while to be let go
 print(os.getpid(), flush=True)
 time.sleep(600)
 """
