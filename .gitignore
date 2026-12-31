@@ -31,3 +31,6 @@ __pycache__/
 legado/transcriber/transcricoes/
 tests/golden/*
 !tests/golden/manifesto.json
+
+# notas geradas pelo comando de desenvolvimento na cópia de teste do vault
+tests/fixtures/vault/**/*-Transcricao.md

@@ -1,0 +1,145 @@
+"""The development command: arguments, refusals and messages. No model is loaded."""
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+from support import ToneTranscriber
+
+from tibius import cli
+from tibius.cli import main
+
+
+@pytest.fixture
+def config(tmp_path, real_vault):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"vault_real": str(real_vault)}), encoding="utf-8")
+    return path
+
+
+def arguments(recording, vault, tmp_path, start="00:00:30", end="00:00:45"):
+    return [
+        str(recording),
+        *("--inicio", start),
+        *("--fim", end),
+        *("--vault", str(vault)),
+        *("--trabalho", str(tmp_path / "trabalho")),
+    ]
+
+
+def test_the_command_publishes_the_note_and_says_where(
+    config, recording, vault, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setattr(cli, "FasterWhisperTranscriber", ToneTranscriber)
+
+    code = main(
+        [*arguments(recording, vault, tmp_path), "--modelo", "modelo-b"], config
+    )
+
+    assert code == 0
+    [note] = vault.rglob("*-Transcricao.md")
+    text = note.read_text(encoding="utf-8")
+    assert "**00:00:37** fala número 1" in text
+    assert 'modelo: "modelo-b"' in text
+    assert str(note) in capsys.readouterr().out
+
+
+def test_an_interruption_explains_how_to_continue(
+    config, recording, vault, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setattr(
+        cli,
+        "FasterWhisperTranscriber",
+        lambda model: ToneTranscriber(model, failure=KeyboardInterrupt()),
+    )
+
+    code = main(arguments(recording, vault, tmp_path), config)
+
+    assert code == 130
+    assert "continuar de onde parou" in capsys.readouterr().err
+
+
+def test_a_work_folder_that_cannot_be_created_ends_with_a_message(
+    config, recording, vault, tmp_path, capsys
+):
+    (tmp_path / "trabalho").write_text("isto é um arquivo", encoding="utf-8")
+
+    code = main(arguments(recording, vault, tmp_path), config)
+
+    assert code == 1
+    assert "Falha ao ler ou gravar um arquivo" in capsys.readouterr().err
+
+
+def test_bad_timing_ends_with_a_message_and_an_error_code(
+    config, recording, vault, tmp_path, capsys
+):
+    code = main(arguments(recording, vault, tmp_path, end="00:09:00"), config)
+
+    assert code == 1
+    assert "a gravação termina em 00:01:00" in capsys.readouterr().err
+    assert not (tmp_path / "trabalho").exists()
+
+
+def test_the_configured_real_vault_is_refused(
+    config, recording, real_vault, tmp_path, capsys
+):
+    code = main(arguments(recording, real_vault, tmp_path), config)
+
+    assert code == 1
+    assert "vault real" in capsys.readouterr().err
+    assert not (tmp_path / "trabalho").exists()
+
+
+def test_a_work_folder_in_the_real_vault_is_refused(
+    config, recording, vault, real_vault, capsys
+):
+    before = sorted(real_vault.rglob("*"))
+
+    code = main(arguments(recording, vault, real_vault), config)
+
+    assert code == 1
+    assert "pasta de trabalho" in capsys.readouterr().err
+    assert sorted(real_vault.rglob("*")) == before
+
+
+@pytest.mark.parametrize(
+    "content",
+    [None, "{", "{}", '{"vault_real": ""}', '{"vault_real": "C:/vault/que/mudou"}'],
+)
+def test_nothing_is_published_without_knowing_the_real_vault(
+    recording, vault, tmp_path, capsys, content
+):
+    config = tmp_path / "outra.json"
+    if content is not None:
+        config.write_text(content, encoding="utf-8")
+    before = sorted(vault.rglob("*"))
+
+    code = main(arguments(recording, vault, tmp_path), config)
+
+    assert code == 1
+    assert "vault real" in capsys.readouterr().err
+    assert sorted(vault.rglob("*")) == before
+
+
+def test_a_name_the_console_cannot_show_does_not_break_the_message(
+    config, vault, tmp_path
+):
+    missing = tmp_path / "Sessão ő.mp4"  # not in cp1252, the usual console encoding
+    code = """
+import sys
+from pathlib import Path
+from tibius.cli import main
+sys.exit(main(sys.argv[2:], Path(sys.argv[1])))
+"""
+
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(config), *arguments(missing, vault, tmp_path)],
+        capture_output=True,
+        env=os.environ | {"PYTHONIOENCODING": "cp1252"},
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "Gravação não encontrada" in result.stderr.decode("cp1252")
