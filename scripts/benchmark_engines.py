@@ -17,7 +17,7 @@ import threading
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import groupby, pairwise
 from pathlib import Path
 
 from tibius import audio
@@ -60,11 +60,15 @@ class Result:
             for i in range(len(words) - WORDS_IN_PHRASE + 1)
         )
         neighbours = pairwise(said)
+        longest = max(
+            (len(list(run)) for _, run in groupby(s.text for s in said)), default=0
+        )
         spoken = sum(segment.end - segment.start for segment in said)
         return (
             f"falas={len(said)} palavras={len(words)} segundos_com_texto={spoken:.0f} "
             f"inaudiveis={len(self.segments) - len(said)} "
             f"falas_repetidas_em_seguida={sum(a.text == b.text for a, b in neighbours)} "
+            f"maior_sequencia_igual={longest} "
             f"frases_de_{WORDS_IN_PHRASE}_palavras_repetidas="
             f"{sum(count - 1 for count in phrases.values())} "
             f"texto={self.fingerprint()}"
