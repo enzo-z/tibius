@@ -120,7 +120,11 @@ def _byte_of(source: Path, second: float) -> int:
 
 
 class ToneTranscriber:
-    """Stands in for the speech engine: every tone it hears becomes a segment."""
+    """Stands in for the speech engine: every tone it hears becomes a segment.
+
+    Like the real ones, it gives a segment without text for speech it detects but
+    cannot make out: the tones whose position is in `inaudible`.
+    """
 
     name = "motor-de-teste"
 
@@ -129,10 +133,12 @@ class ToneTranscriber:
         model: str = "modelo-a",
         failure: BaseException | None = None,
         says: str = "fala número",
+        inaudible: tuple[int, ...] = (),
     ):
         self.model = model
         self.says = says
         self.failure = failure
+        self.inaudible = inaudible
         self.calls = 0
 
     def transcribe(self, audio: Path) -> list[Segment]:
@@ -147,6 +153,10 @@ class ToneTranscriber:
         loud = blocks.reshape(-1, window).max(axis=1) > 3000
         edges = np.flatnonzero(np.diff(np.concatenate(([0], loud, [0]))))
         return [
-            Segment(float(start) / 100, float(end) / 100, f"{self.says} {position}")
+            Segment(
+                float(start) / 100,
+                float(end) / 100,
+                "" if position in self.inaudible else f"{self.says} {position}",
+            )
             for position, (start, end) in enumerate(edges.reshape(-1, 2), start=1)
         ]
