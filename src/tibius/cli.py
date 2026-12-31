@@ -56,11 +56,6 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--inicio", required=True, help="HH:MM:SS ou MM:SS")
     parser.add_argument("--fim", required=True, help="HH:MM:SS ou MM:SS")
     parser.add_argument(
-        "--participantes",
-        type=int,
-        help="quantas pessoas estavam na sessão, para orientar a separação das vozes",
-    )
-    parser.add_argument(
         "--modelo", default="small", help="modelo do Whisper (padrão: %(default)s)"
     )
     parser.add_argument(
@@ -74,5 +69,10 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
         type=Path,
         default=PROJECT / "trabalho" / "transcricoes",
         help="pasta dos checkpoints",
+    )
+    parser.add_argument(
+        "--participantes",
+        type=int,
+        help="quantas pessoas estavam na sessão, para orientar a separação das vozes",
     )
     return parser.parse_args(argv)

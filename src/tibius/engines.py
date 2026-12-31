@@ -14,17 +14,6 @@ class Segment:
     text: str
 
 
-class Transcriber(Protocol):
-    """Speech recognition. `name` and `model` identify what produced a transcription."""
-
-    name: str
-    model: str
-
-    def transcribe(self, audio: Path) -> list[Segment]:
-        """Transcribe a mono 16 kHz 16-bit WAV. Times count from the start of `audio`."""
-        ...
-
-
 @dataclass(frozen=True)
 class Turn:
     """A stretch in which a voice speaks, in seconds. `voice` is the engine's own label."""
@@ -48,4 +37,15 @@ class Diarizer(Protocol):
         someone may have been left out of the count. Speech whose voice cannot be told
         gives no turn. It runs outside the main thread, beside the transcription.
         """
+        ...
+
+
+class Transcriber(Protocol):
+    """Speech recognition. `name` and `model` identify what produced a transcription."""
+
+    name: str
+    model: str
+
+    def transcribe(self, audio: Path) -> list[Segment]:
+        """Transcribe a mono 16 kHz 16-bit WAV. Times count from the start of `audio`."""
         ...
