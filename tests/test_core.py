@@ -140,6 +140,7 @@ def test_audio_missing_from_the_file_does_not_shift_what_comes_after(
         ("00:00:30", "00:00:30", "depois do início"),
         ("00:00:50", "00:01:01", "00:01:00"),  # the recording ends at 00:01:00
         ("00:05:00", "00:06:00", "00:01:00"),
+        ("00:05:00", None, "começa em 00:05:00, mas .* termina em 00:01:00"),
     ],
 )
 def test_bad_timing_is_refused_before_any_processing(

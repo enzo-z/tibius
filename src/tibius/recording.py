@@ -43,6 +43,11 @@ class Excerpt:
             # rounded up, or the last instants would be left out
             math.ceil(duration) if end is None else parse_timestamp(end),
         )
+        if end is None and excerpt.end <= excerpt.start:
+            raise TibiusError(
+                f"O trecho começa em {format_timestamp(excerpt.start)}, mas o áudio da "
+                f"gravação termina em {format_timestamp(duration)}."
+            )
         if excerpt.end <= excerpt.start:
             raise TibiusError(
                 f"O fim do trecho ({format_timestamp(excerpt.end)}) precisa vir depois "
