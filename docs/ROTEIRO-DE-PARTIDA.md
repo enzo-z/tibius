@@ -27,6 +27,20 @@ O projeto se chama **tibius** e vive em `C:\Users\Administrador\source\repos\tib
 
 As duas pastas antigas ficaram intactas. O `.env` com o token do Hugging Face não foi copiado: copie-o você de `Projetos\transcriber` para a raiz. O `.gitignore` já o ignora.
 
+A separação das vozes usa o pyannote e o torch, que somam cerca de 900 MB e por isso não vêm no `uv sync` comum. Para instalá-los:
+
+```powershell
+uv sync --extra diarizacao
+```
+
+Um `uv sync` sem a opção os remove; é só repetir o comando acima. No primeiro uso, o modelo é baixado do Hugging Face, e para isso é preciso:
+
+1. **(você)** Aceitar os termos em <https://huggingface.co/pyannote/speaker-diarization-community-1>, com a sua conta.
+2. **(você)** Ter um token de leitura na linha `HF_TOKEN=` do `.env`.
+3. Rodar com `uv run --env-file .env tibius ...`.
+
+Depois disso o modelo fica no cache, e nem o token nem a internet são necessários.
+
 ## 3. Criar o repositório (você)
 
 ```powershell

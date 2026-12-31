@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 import pytest
-from support import ToneTranscriber
+from support import ToneDiarizer, ToneTranscriber
 
 from tibius import cli
 from tibius.cli import main
@@ -17,6 +17,13 @@ def config(tmp_path, real_vault):
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"vault_real": str(real_vault)}), encoding="utf-8")
     return path
+
+
+@pytest.fixture(autouse=True)
+def diarizer(monkeypatch):
+    double = ToneDiarizer()
+    monkeypatch.setattr(cli, "PyannoteDiarizer", lambda: double)
+    return double
 
 
 def arguments(recording, vault, tmp_path, start="00:00:30", end="00:00:45"):
@@ -44,6 +51,19 @@ def test_the_command_publishes_the_note_and_says_where(
     assert "**00:00:37** fala número 1" in text
     assert 'modelo: "modelo-b"' in text
     assert str(note) in capsys.readouterr().out
+
+
+def test_the_number_of_participants_can_be_told(
+    config, recording, vault, tmp_path, monkeypatch, diarizer
+):
+    monkeypatch.setattr(cli, "FasterWhisperTranscriber", ToneTranscriber)
+
+    code = main(
+        [*arguments(recording, vault, tmp_path), "--participantes", "6"], config
+    )
+
+    assert code == 0
+    assert diarizer.participants == [6]
 
 
 def test_an_interruption_explains_how_to_continue(

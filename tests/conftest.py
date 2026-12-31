@@ -2,7 +2,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from support import ToneTranscriber, make_recording
+from support import ToneDiarizer, ToneTranscriber, make_recording
 
 from tibius.core import Core
 from tibius.publisher import Publisher
@@ -29,11 +29,12 @@ def real_vault(tmp_path):
 
 @pytest.fixture
 def make_core(tmp_path, vault, real_vault):
-    def build(transcriber=None):
+    def build(transcriber=None, diarizer=None):
         return Core(
             work_dir=tmp_path / "trabalho",
             publisher=Publisher(vault, forbidden_vault=real_vault),
             transcriber=transcriber or ToneTranscriber(),
+            diarizer=diarizer or ToneDiarizer(),
         )
 
     return build

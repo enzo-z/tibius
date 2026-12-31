@@ -1,9 +1,11 @@
 """Text of the transcription note."""
 
 import json
+from itertools import groupby
 
-from tibius.engines import Segment, Transcriber
+from tibius.engines import Transcriber
 from tibius.recording import Excerpt, Recording, format_timestamp
+from tibius.voices import Speech
 
 
 def note_name(recording: Recording, excerpt: Excerpt) -> str:
@@ -18,7 +20,7 @@ def render_note(
     recording: Recording,
     excerpt: Excerpt,
     transcriber: Transcriber,
-    segments: list[Segment],
+    speeches: list[Speech],
 ) -> str:
     start, end = format_timestamp(excerpt.start), format_timestamp(excerpt.end)
     properties = {
@@ -34,7 +36,10 @@ def render_note(
         f"{name}: {json.dumps(value, ensure_ascii=False)}"
         for name, value in properties.items()
     )
-    lines = [f"**{format_timestamp(s.start)}** {s.text}" for s in segments]
+    lines = []
+    for voice, together in groupby(speeches, key=lambda speech: speech.voice):
+        lines.append(f"**Voz {voice}**" if voice else "**Voz desconhecida**")
+        lines += [f"**{format_timestamp(s.start)}** {s.text}" for s in together]
     body = "\n\n".join(lines) or "_Nenhuma fala reconhecida neste trecho._"
     return (
         f"---\n{frontmatter}\n---\n\n"

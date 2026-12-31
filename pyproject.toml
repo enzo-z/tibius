@@ -9,6 +9,14 @@ dependencies = [
     "numpy>=2",
 ]
 
+[project.optional-dependencies]
+# separação das vozes; fica à parte porque traz o torch, que é grande
+diarizacao = [
+    "pyannote-audio>=4,<5",
+    "torch>=2.8",
+    "torchaudio>=2.8",
+]
+
 [project.scripts]
 tibius = "tibius.cli:main"
 
@@ -21,6 +29,15 @@ dev = [
 [build-system]
 requires = ["uv_build>=0.9,<1"]
 build-backend = "uv_build"
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchaudio = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.ruff]
 # código antigo, guardado só como referência

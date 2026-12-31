@@ -14,11 +14,16 @@ FORMAT_VERSION = 1
 
 @dataclass(frozen=True)
 class Origin:
-    """What produces a stage: the engine, its model and the stage it reads from."""
+    """What produces a stage: the engine, its model and what it reads from.
+
+    `after` is the stage it reads from, or several of them. `settings` is anything else
+    that changes the result.
+    """
 
     engine: str
     model: str | None = None
-    after: str | None = None
+    after: str | tuple[str, ...] | None = None
+    settings: dict[str, Any] | None = None
 
 
 class Checkpoints:
@@ -51,15 +56,21 @@ class Checkpoints:
         write_whole(self._path(stage), text.encode("utf-8"))
 
     def _header(self, stage: str, origin: Origin) -> dict[str, Any]:
-        return {
+        header = {
             "format_version": FORMAT_VERSION,
             "stage": stage,
             "recording": self._recording,
             "excerpt": self._excerpt,
             "engine": origin.engine,
             "model": origin.model,
-            "input": origin.after and digest(self._path(origin.after)),
+            "input": self._input(origin.after),
         }
+        return header | ({"settings": origin.settings} if origin.settings else {})
+
+    def _input(self, after: str | tuple[str, ...] | None) -> str | dict | None:
+        if isinstance(after, tuple):
+            return {stage: digest(self._path(stage)) for stage in after}
+        return after and digest(self._path(after))
 
     def _read(self, stage: str) -> dict[str, Any]:
         try:

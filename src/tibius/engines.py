@@ -23,3 +23,29 @@ class Transcriber(Protocol):
     def transcribe(self, audio: Path) -> list[Segment]:
         """Transcribe a mono 16 kHz 16-bit WAV. Times count from the start of `audio`."""
         ...
+
+
+@dataclass(frozen=True)
+class Turn:
+    """A stretch in which a voice speaks, in seconds. `voice` is the engine's own label."""
+
+    start: float
+    end: float
+    voice: str
+
+
+class Diarizer(Protocol):
+    """Separation of voices. `name` and `model` identify what produced the turns."""
+
+    name: str
+    model: str
+
+    def diarize(self, audio: Path, participants: int | None) -> list[Turn]:
+        """Tell who speaks when in a mono 16 kHz 16-bit WAV, one voice at a time.
+
+        Times count from the start of `audio`. `participants` is how many people were in
+        the session, if known. It is a hint: not everyone speaks in every excerpt, and
+        someone may have been left out of the count. Speech whose voice cannot be told
+        gives no turn. It runs outside the main thread, beside the transcription.
+        """
+        ...

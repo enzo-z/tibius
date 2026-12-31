@@ -1,0 +1,253 @@
+"""Whose voice each speech is, seen through the core interface. Only engines are fake."""
+
+import threading
+import time
+
+import pytest
+from support import ToneDiarizer, ToneTranscriber, make_recording
+
+from tibius.engines import Turn
+from tibius.errors import TibiusError
+
+
+@pytest.fixture
+def record(tmp_path):
+    """A recording of a minute with a tone for each speech; its pitch is the voice."""
+
+    def build(*speeches, name="Sessão 13.wav"):
+        return make_recording(
+            tmp_path / name, seconds=60, beeps=list(speeches), codec="pcm_s16le"
+        )
+
+    return build
+
+
+def body_of(core, recording, **request):
+    """The part of the published note where the speeches are, without its headings."""
+    job = core.prepare(recording, **{"start": "00:30", "end": "01:00"} | request)
+    core.run(job)
+    text = core.publish(job).read_text(encoding="utf-8")
+    return text.split("\n\n", maxsplit=3)[3].strip().split("\n\n")
+
+
+def test_each_speech_has_a_voice_and_the_ones_in_a_row_are_grouped(make_core, record):
+    recording = record(
+        (31, 32, 2000), (33, 34, 2000), (35, 36, 1000), (37, 38, 2000), (39, 40, 3000)
+    )
+
+    assert body_of(make_core(), recording) == [
+        "**Voz 1**",
+        "**00:00:31** fala número 1",
+        "**00:00:33** fala número 2",
+        "**Voz 2**",
+        "**00:00:35** fala número 3",
+        "**Voz 1**",
+        "**00:00:37** fala número 4",
+        "**Voz 3**",
+        "**00:00:39** fala número 5",
+    ]
+
+
+def test_a_speech_whose_voice_cannot_be_told_is_marked_as_unknown(make_core, record):
+    recording = record((31, 32, 1000), (33, 34, 2000), (35, 36, 3000))
+
+    assert body_of(make_core(diarizer=ToneDiarizer(unknown=(2000,))), recording) == [
+        "**Voz 1**",
+        "**00:00:31** fala número 1",
+        "**Voz desconhecida**",
+        "**00:00:33** fala número 2",
+        "**Voz 2**",
+        "**00:00:35** fala número 3",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("turns", "voice"),
+    [
+        pytest.param([Turn(0, 5, "A")], "Voz 1", id="one voice, all along"),
+        pytest.param([Turn(0, 1, "A")], "Voz 1", id="speech followed by a pause"),
+        pytest.param([Turn(0, 3, "A"), Turn(3, 5, "B")], "Voz 1", id="mostly one"),
+        pytest.param(
+            [Turn(0, 1, "B"), Turn(1, 3, "A"), Turn(3, 4, "B"), Turn(4, 5, "A")],
+            "Voz 1",
+            id="mostly one, in pieces",
+        ),
+        pytest.param(
+            [Turn(0, 2.5, "A"), Turn(2.5, 5, "B")],
+            "Voz desconhecida",
+            id="as much of one as of the other",
+        ),
+        pytest.param(
+            [Turn(0, 2, "A"), Turn(2, 3.5, "B"), Turn(3.5, 5, "C")],
+            "Voz desconhecida",
+            id="nobody speaks for most of it",
+        ),
+        pytest.param(
+            [Turn(4.8, 9, "A")], "Voz desconhecida", id="only the edge of a neighbor"
+        ),
+        pytest.param([Turn(5, 9, "A")], "Voz desconhecida", id="somebody else, after"),
+        pytest.param([], "Voz desconhecida", id="no voice at all"),
+    ],
+)
+def test_a_voice_is_only_given_to_a_speech_that_is_clearly_its_own(
+    make_core, record, turns, voice
+):
+    """The speech goes from 0 to 5 seconds of the excerpt."""
+
+    class ScriptedDiarizer(ToneDiarizer):
+        def diarize(self, audio, participants):
+            return turns
+
+    recording = record((30, 35, 1000))
+
+    [heading, speech] = body_of(make_core(diarizer=ScriptedDiarizer()), recording)
+
+    assert heading == f"**{voice}**"
+    assert speech == "**00:00:30** fala número 1"
+
+
+def test_each_recording_of_a_session_has_its_own_voices(make_core, record):
+    """The same number in two recordings does not mean the same person."""
+    first = record((31, 32, 1000), (33, 34, 2000), name="Sessão 13 p1.wav")
+    second = record((31, 32, 3000), (33, 34, 1000), name="Sessão 13 p2.wav")
+    core = make_core()
+
+    jobs = [core.prepare(part, start="00:30", end="01:00") for part in (first, second)]
+    for job in jobs:
+        core.run(job)
+    texts = [core.publish(job).read_text(encoding="utf-8") for job in jobs]
+
+    for text in texts:
+        assert "**Voz 1**\n\n**00:00:31** fala número 1" in text
+        assert "**Voz 2**\n\n**00:00:33** fala número 2" in text
+        assert "Voz 3" not in text
+
+
+def test_the_number_of_participants_reaches_the_engine_as_a_hint(make_core, record):
+    recording = record((31, 32, 1000), (33, 34, 2000))
+    diarizer = ToneDiarizer()
+
+    body = body_of(make_core(diarizer=diarizer), recording, participants=6)
+
+    assert diarizer.participants == [6]
+    assert body[::2] == ["**Voz 1**", "**Voz 2**"]  # two spoke, whoever was there
+
+
+def test_another_number_of_participants_redoes_only_the_voices(make_core, record):
+    recording = record((31, 32, 1000))
+    transcriber, diarizer = ToneTranscriber(), ToneDiarizer()
+    core = make_core(transcriber, diarizer)
+
+    for participants in (None, 5, 5, 6):
+        body_of(core, recording, participants=participants)
+
+    assert diarizer.participants == [None, 5, 6]
+    assert transcriber.calls == 1
+
+
+@pytest.mark.parametrize("participants", [0, -1])
+def test_a_session_without_participants_is_refused(make_core, record, participants):
+    with pytest.raises(TibiusError, match="participantes"):
+        make_core().prepare(
+            record(), start="00:30", end="01:00", participants=participants
+        )
+
+
+def test_voices_and_text_are_recognized_at_the_same_time(make_core, record):
+    """Each engine only answers after the other has started."""
+    meeting = threading.Barrier(2, timeout=30)
+
+    class MeetingTranscriber(ToneTranscriber):
+        def transcribe(self, audio):
+            meeting.wait()
+            return super().transcribe(audio)
+
+    class MeetingDiarizer(ToneDiarizer):
+        def diarize(self, audio, participants):
+            meeting.wait()
+            return super().diarize(audio, participants)
+
+    core = make_core(MeetingTranscriber(), MeetingDiarizer())
+
+    assert body_of(core, record((31, 32, 1000))) == [
+        "**Voz 1**",
+        "**00:00:31** fala número 1",
+    ]
+
+
+def test_another_engine_for_one_leaves_the_checkpoint_of_the_other(make_core, record):
+    recording = record((31, 32, 1000))
+    transcriber, diarizer = ToneTranscriber("modelo-a"), ToneDiarizer("vozes-a")
+    body_of(make_core(transcriber, diarizer), recording)
+
+    other_diarizer = ToneDiarizer("vozes-b")
+    body_of(make_core(transcriber, other_diarizer), recording)
+    other_transcriber = ToneTranscriber("modelo-b", says="outra versão")
+    body = body_of(make_core(other_transcriber, other_diarizer), recording)
+
+    assert transcriber.calls == other_transcriber.calls == 1
+    assert len(diarizer.participants) == len(other_diarizer.participants) == 1
+    assert body == ["**Voz 1**", "**00:00:31** outra versão 1"]
+
+
+def test_a_failure_in_the_voices_does_not_lose_the_transcription(make_core, record):
+    recording = record((31, 32, 1000))
+    transcriber = ToneTranscriber()
+    broken = ToneDiarizer(failure=TibiusError("falta o token"))
+
+    with pytest.raises(TibiusError, match="falta o token"):
+        body_of(make_core(transcriber, broken), recording)
+    body = body_of(make_core(transcriber), recording)
+
+    assert transcriber.calls == 1
+    assert body == ["**Voz 1**", "**00:00:31** fala número 1"]
+
+
+def test_an_interruption_does_not_lose_voices_already_told_apart(make_core, record):
+    recording = record((31, 32, 1000))
+    diarizer = ToneDiarizer()
+    core = make_core(diarizer=diarizer)
+    job = core.prepare(recording, start="00:30", end="01:00")
+
+    class InterruptedTranscriber(ToneTranscriber):
+        def transcribe(self, audio):
+            limit = time.monotonic() + 30
+            while not (job.folder / "diarization.json").exists():
+                assert time.monotonic() < limit, "as vozes não foram gravadas"
+                time.sleep(0.01)
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        make_core(InterruptedTranscriber(), diarizer).run(job)
+    core.run(job)
+
+    assert len(diarizer.participants) == 1
+
+
+def test_an_interruption_does_not_wait_for_the_voices_nor_let_them_be_written(
+    make_core, record
+):
+    """Whoever interrupts may start again at once, on the same files."""
+    interrupted, done = threading.Event(), threading.Event()
+
+    class SlowDiarizer(ToneDiarizer):
+        def diarize(self, audio, participants):
+            assert interrupted.wait(30)
+            try:
+                return super().diarize(audio, participants)
+            finally:
+                done.set()
+
+    core = make_core(ToneTranscriber(failure=KeyboardInterrupt()), SlowDiarizer())
+    job = core.prepare(record((31, 32, 1000)), start="00:30", end="01:00")
+
+    others = set(threading.enumerate())
+    with pytest.raises(KeyboardInterrupt):
+        core.run(job)
+    before = sorted(job.folder.iterdir())
+    interrupted.set()
+    assert done.wait(30)
+    for thread in set(threading.enumerate()) - others:
+        thread.join(30)
+
+    assert sorted(job.folder.iterdir()) == before
