@@ -150,3 +150,21 @@ class ToneTranscriber:
             Segment(float(start) / 100, float(end) / 100, f"{self.says} {position}")
             for position, (start, end) in enumerate(edges.reshape(-1, 2), start=1)
         ]
+
+
+class ScriptedTranscriber:
+    """Stands in for the speech engine: always hears these lines, one per second."""
+
+    name = "motor-de-roteiro"
+    model = "roteiro"
+
+    def __init__(self, *lines: str):
+        self.lines = lines
+        self.calls = 0
+
+    def transcribe(self, audio: Path) -> list[Segment]:
+        self.calls += 1
+        return [
+            Segment(float(second), second + 0.9, line)
+            for second, line in enumerate(self.lines)
+        ]

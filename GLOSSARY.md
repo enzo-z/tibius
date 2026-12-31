@@ -102,6 +102,10 @@ _Avoid_: Palavra, nome
 A grafia correta de um termo num idioma. Quando o termo tem nota no vault, o título dela prevalece.
 _Avoid_: Tradução, forma oficial
 
+**Forma aceita**:
+Outro nome correto de um termo, como a forma curta "Ludinus" para "Ludinus Da'leth". É reconhecida e fica como foi dita.
+_Avoid_: Variante, sinônimo
+
 **Variante**:
 Uma grafia errada conhecida de um termo, como "Belkin" para "Belkian". O nome do mesmo termo em outro idioma não é variante.
 _Avoid_: Sinônimo, alias
@@ -113,3 +117,7 @@ _Avoid_: Variante perigosa, falso positivo
 **Correção**:
 A troca de uma variante pela forma canônica no idioma em que a pessoa falou.
 _Avoid_: Tradução, revisão
+
+**Dúvida**:
+Uma variante ambígua encontrada na transcrição e deixada como estava, com os termos que ela pode representar. É resolvida na revisão.
+_Avoid_: Erro, pendência

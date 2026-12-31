@@ -1,0 +1,150 @@
+"""The terms of the campaign and how each one is written. Read from data, not code."""
+
+import hashlib
+import json
+import re
+import unicodedata
+from dataclasses import asdict, dataclass
+from functools import cached_property
+from pathlib import Path
+from typing import Any
+
+from tibius.errors import TibiusError
+
+BASE_LEXICON = Path(__file__).resolve().parent / "data" / "lexicon.json"
+FORMAT_VERSION = 1
+
+# letters with their accents, plus what hyphens and apostrophes join to them
+_LETTERS = r"\w[\w\u0300-\u036f]*"
+_WORD = re.compile(rf"{_LETTERS}(?:[-\u2010\u2011'\u2019]{_LETTERS})*")
+_SAME_SIGN = str.maketrans("\u2010\u2011\u2019", "--'")
+
+
+def words_of(text: str) -> list[tuple[int, int]]:
+    """Where each word starts and ends. "Belkin-Atlas" and "D'Ávila" are one word."""
+    return [found.span() for found in _WORD.finditer(text)]
+
+
+def key_of(name: str) -> str:
+    """Two writings that differ only in case, spacing or kind of sign have one key."""
+    plain = unicodedata.normalize("NFC", name).translate(_SAME_SIGN)
+    return " ".join(plain.casefold().split())
+
+
+@dataclass(frozen=True)
+class Variant:
+    """A wrong writing of the form in `lang`. An ambiguous one is also a common word."""
+
+    text: str
+    lang: str
+    sources: tuple[str, ...]
+    ambiguous: bool = False
+
+
+@dataclass(frozen=True)
+class Term:
+    """A name of the campaign.
+
+    `forms` has the canonical form in each language, "pt" and "en", or only "any" when
+    the same name is used in both. `kept` are other right names, such as a short one:
+    they are recognized and stay as spoken. `note` is the note of the vault about it.
+    """
+
+    forms: dict[str, str]
+    category: str
+    sources: tuple[str, ...]
+    kept: tuple[str, ...] = ()
+    variants: tuple[Variant, ...] = ()
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What a variant may stand for."""
+
+    form: str
+    term: Term
+    variant: Variant
+
+
+@dataclass(frozen=True)
+class Lexicon:
+    terms: tuple[Term, ...]
+
+    @classmethod
+    def load(cls, path: Path = BASE_LEXICON) -> "Lexicon":
+        try:
+            content = json.loads(path.read_text(encoding="utf-8"))
+            if content["format_version"] != FORMAT_VERSION:
+                raise ValueError(f"versão {content['format_version']} desconhecida")
+            return cls(tuple(_term(entry) for entry in content["terms"]))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            raise TibiusError(
+                f"Não foi possível usar o léxico em {path}. Detalhe: {error}"
+            ) from error
+
+    @cached_property
+    def fingerprint(self) -> str:
+        """Changes whenever a term changes, but not when the file is just reformatted."""
+        content = json.dumps([asdict(term) for term in self.terms], sort_keys=True)
+        return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+    @cached_property
+    def longest(self) -> int:
+        """How many words the longest name has."""
+        names = [*self._right, *self._wrong]
+        return max((len(words_of(name)) for name in names), default=0)
+
+    def knows(self, name: str) -> bool:
+        """Whether it is a right name, to be left as spoken."""
+        return key_of(name) in self._right
+
+    def readings(self, name: str) -> list[Reading]:
+        """What it may stand for, if it is a variant."""
+        return self._wrong.get(key_of(name), [])
+
+    @cached_property
+    def _right(self) -> set[str]:
+        return {
+            key_of(name)
+            for term in self.terms
+            for name in (*term.forms.values(), *term.kept)
+        }
+
+    @cached_property
+    def _wrong(self) -> dict[str, list[Reading]]:
+        readings: dict[str, list[Reading]] = {}
+        for term in self.terms:
+            for variant in term.variants:
+                reading = Reading(term.forms[variant.lang], term, variant)
+                readings.setdefault(key_of(variant.text), []).append(reading)
+        return readings
+
+
+def _term(entry: dict[str, Any]) -> Term:
+    try:
+        term = Term(
+            forms=dict(entry["forms"]),
+            category=entry["category"],
+            sources=tuple(entry["sources"]),
+            kept=tuple(entry.get("kept", ())),
+            variants=tuple(
+                Variant(
+                    text,
+                    variant["lang"],
+                    tuple(variant["sources"]),
+                    variant.get("ambiguous", False),
+                )
+                for text, variant in entry.get("variants", {}).items()
+            ),
+            note=entry.get("note"),
+        )
+    except KeyError as missing:
+        raise ValueError(f"falta {missing} no termo {entry}") from missing
+    for variant in term.variants:
+        if variant.lang not in term.forms:
+            raise ValueError(
+                f'a variante "{variant.text}" é do idioma "{variant.lang}", '
+                "em que o termo não tem forma canônica"
+            )
+    return term

@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 import pytest
-from support import ToneTranscriber
+from support import ScriptedTranscriber, ToneTranscriber
 
 from tibius import cli
 from tibius.cli import main
@@ -44,6 +44,23 @@ def test_the_command_publishes_the_note_and_says_where(
     assert "**00:00:37** fala número 1" in text
     assert 'modelo: "modelo-b"' in text
     assert str(note) in capsys.readouterr().out
+
+
+def test_the_command_says_how_many_terms_changed_and_where_the_report_is(
+    config, recording, vault, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setattr(
+        cli,
+        "FasterWhisperTranscriber",
+        lambda model: ScriptedTranscriber("Belkin e Caio", "Zentorin"),
+    )
+
+    assert main(arguments(recording, vault, tmp_path), config) == 0
+
+    [report] = (tmp_path / "trabalho").rglob("correction.json")
+    said = capsys.readouterr().out
+    assert "Termos corrigidos: 2. Em dúvida: 1." in said
+    assert str(report) in said
 
 
 def test_an_interruption_explains_how_to_continue(

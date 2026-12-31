@@ -2,20 +2,24 @@
 
 import hashlib
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from tibius import audio
 from tibius.checkpoints import Checkpoints, Origin
+from tibius.correction import RULE_VERSION, Correction, correct
 from tibius.engines import Segment, Transcriber
 from tibius.errors import TibiusError
 from tibius.files import digest, replacing
+from tibius.lexicon import Lexicon
 from tibius.note import note_name, render_note
 from tibius.publisher import Publisher
 from tibius.recording import Excerpt, Recording
 
 EXTRACTION = "extraction"
 TRANSCRIPTION = "transcription"
+CORRECTION = "correction"
 ASSEMBLY = "assembly"
 PUBLICATION = "publication"
 
@@ -38,11 +42,18 @@ class Job:
 
 
 class Core:
-    def __init__(self, work_dir: Path, publisher: Publisher, transcriber: Transcriber):
+    def __init__(
+        self,
+        work_dir: Path,
+        publisher: Publisher,
+        transcriber: Transcriber,
+        lexicon: Lexicon | None = None,
+    ):
         publisher.check_work_folder(work_dir)
         self._work_dir = work_dir
         self._publisher = publisher
         self._transcriber = transcriber
+        self._lexicon = lexicon or Lexicon.load()
 
     def prepare(self, recording: Path, start: str, end: str) -> Job:
         """Check the request and describe the work, without processing anything.
@@ -63,17 +74,14 @@ class Core:
         job.folder.mkdir(parents=True, exist_ok=True)
         self._extract(job)
         self._transcribe(job)
+        self._correct(job)
         self._assemble(job)
 
     def publish(self, job: Job) -> Path:
         """Write the note of a finished job to the vault and return its path."""
         self._publisher.check_work_folder(job.folder)
         checkpoints = job.checkpoints
-        note = checkpoints.load(ASSEMBLY, self._origin(after=TRANSCRIPTION))
-        if note is None:
-            raise TibiusError(
-                "Este trecho ainda não foi transcrito. Transcreva antes de publicar."
-            )
+        note = self._finished_note(job)
         last = checkpoints.load_outdated(PUBLICATION) or {}
         path, content = self._publisher.publish(
             note["name"], note["text"], last_published=last.get("sha256")
@@ -82,7 +90,25 @@ class Core:
         checkpoints.save(PUBLICATION, origin, {"path": str(path), "sha256": content})
         return path
 
-    def _origin(self, after: str) -> Origin:
+    def corrections(self, job: Job) -> Correction:
+        """The replacements and doubts behind the note of a finished job."""
+        self._finished_note(job)
+        return Correction.from_dict(job.checkpoints.load_outdated(CORRECTION))
+
+    def _finished_note(self, job: Job) -> dict[str, Any]:
+        """The note as last assembled, even if the lexicon has changed since then."""
+        note = job.checkpoints.load(ASSEMBLY, self._assembly_origin())
+        if note is None:
+            raise TibiusError(
+                "Este trecho ainda não foi transcrito. Transcreva antes de publicar."
+            )
+        return note
+
+    def _assembly_origin(self) -> Origin:
+        # both, so that a text corrected from an older transcription is not accepted
+        return self._origin(after=(TRANSCRIPTION, CORRECTION))
+
+    def _origin(self, after: str | tuple[str, ...]) -> Origin:
         return Origin(self._transcriber.name, self._transcriber.model, after)
 
     def _extract(self, job: Job) -> None:
@@ -106,14 +132,29 @@ class Core:
         output = {"segments": [asdict(segment) for segment in segments]}
         job.checkpoints.save(TRANSCRIPTION, origin, output)
 
-    def _assemble(self, job: Job) -> None:
-        origin = self._origin(after=TRANSCRIPTION)
-        if job.checkpoints.load(ASSEMBLY, origin):
+    def _correct(self, job: Job) -> None:
+        settings = {"lexicon": self._lexicon.fingerprint, "rule": RULE_VERSION}
+        origin = Origin("lexicon", after=TRANSCRIPTION, settings=settings)
+        if job.checkpoints.load(CORRECTION, origin):
             return
+        correction = correct(self._raw_segments(job), self._lexicon)
+        job.checkpoints.save(CORRECTION, origin, asdict(correction))
+
+    def _raw_segments(self, job: Job) -> list[Segment]:
         transcription = job.checkpoints.load(
             TRANSCRIPTION, self._origin(after=EXTRACTION)
         )
-        segments = [Segment(**segment) for segment in transcription["segments"]]
+        return [Segment(**segment) for segment in transcription["segments"]]
+
+    def _assemble(self, job: Job) -> None:
+        origin = self._assembly_origin()
+        if job.checkpoints.load(ASSEMBLY, origin):
+            return
+        texts = job.checkpoints.load_outdated(CORRECTION)["texts"]
+        segments = [
+            replace(segment, text=text)
+            for segment, text in zip(self._raw_segments(job), texts, strict=True)
+        ]
         output = {
             "name": note_name(job.recording, job.excerpt),
             "text": render_note(

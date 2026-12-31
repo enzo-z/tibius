@@ -41,6 +41,7 @@ def test_every_stage_records_what_produced_it(make_core, recording):
     assert engines == {
         "extraction": ("pyav", None),
         "transcription": ("motor-de-teste", "modelo-a"),
+        "correction": ("lexicon", None),
         "assembly": ("motor-de-teste", "modelo-a"),
         "publication": ("motor-de-teste", "modelo-a"),
     }
@@ -106,9 +107,10 @@ def test_interrupted_transcription_resumes_from_the_extracted_audio(
         pytest.param(1, 1, id="extracted audio"),
         pytest.param(2, 1, id="extraction checkpoint"),
         pytest.param(3, 2, id="transcription checkpoint"),
-        pytest.param(4, 1, id="assembly checkpoint"),
-        pytest.param(5, 1, id="note in the vault"),
-        pytest.param(6, 1, id="publication checkpoint"),
+        pytest.param(4, 1, id="correction checkpoint"),
+        pytest.param(5, 1, id="assembly checkpoint"),
+        pytest.param(6, 1, id="note in the vault"),
+        pytest.param(7, 1, id="publication checkpoint"),
     ],
 )
 def test_a_write_cut_short_does_not_count_as_done(
@@ -138,7 +140,13 @@ def test_a_write_cut_short_does_not_count_as_done(
 
 @pytest.mark.parametrize(
     "damaged",
-    ["audio.wav", "extraction.json", "transcription.json", "assembly.json"],
+    [
+        "audio.wav",
+        "extraction.json",
+        "transcription.json",
+        "correction.json",
+        "assembly.json",
+    ],
 )
 def test_a_truncated_file_is_produced_again(make_core, recording, damaged):
     core = make_core()
