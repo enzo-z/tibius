@@ -34,12 +34,16 @@ def table_rows(document):
     return [re.findall(r"`([^`]+)`", line) for line in lines if line.startswith("|")]
 
 
-def names_of_each_term():
+def lexicon_terms():
     path = PROJECT / "src" / "tibius" / "data" / "lexicon.json"
-    for term in json.loads(path.read_text(encoding="utf-8"))["terms"]:
+    return json.loads(path.read_text(encoding="utf-8"))["terms"]
+
+
+def names_of_each_term():
+    for term in lexicon_terms():
         yield {
             *term["forms"].values(),
-            *term.get("kept", []),
+            *term.get("accepted", []),
             *term.get("variants", {}),
         }
 
@@ -89,3 +93,40 @@ def test_every_key_the_dictionaries_disagree_about_is_listed():
         if not found <= listed.get(key, set())
     }
     assert missing == {}
+
+
+def test_every_other_name_of_a_term_is_listed_with_the_one_in_use():
+    """Different keys for one term: comparing the keys of the dictionaries misses it."""
+    rows = [set(row) for row in table_rows(CONFLICTS)]
+    choices = {
+        (name, *term["forms"].values())
+        for term in lexicon_terms()
+        for name in term.get("accepted", [])
+    }
+
+    assert ("Matron of Ravens", "Rainha dos Corvos", "Raven Queen") in choices
+    unlisted = {
+        name
+        for name, *forms in choices
+        if not any(name in row and row & set(forms) for row in rows)
+    }
+    assert unlisted == set()
+
+
+def test_a_name_replaced_by_the_one_of_another_dictionary_is_listed():
+    names = defaultdict(set)
+    for dictionary, key, value in old_entries():
+        names[dictionary] |= {key, value}
+    rows = [set(row) for row in table_rows(CONFLICTS)]
+
+    borrowed = {
+        (variant, form)
+        for term in lexicon_terms()
+        for variant, details in term.get("variants", {}).items()
+        for form in [term["forms"][details["lang"]]]
+        if any(form in found for found in names.values())
+        and any(variant in found and form not in found for found in names.values())
+    }
+
+    assert borrowed == {("Merrow's Valley", "Marrow Valley")}
+    assert any({"Merrow's Valley", "Marrow Valley"} <= row for row in rows)

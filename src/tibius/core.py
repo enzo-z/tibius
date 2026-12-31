@@ -8,7 +8,7 @@ from typing import Any
 
 from tibius import audio
 from tibius.checkpoints import Checkpoints, Origin
-from tibius.correction import RULE_VERSION, Correction, correct
+from tibius.correction import RULE_VERSION, CorrectionReport, correct
 from tibius.engines import Segment, Transcriber
 from tibius.errors import TibiusError
 from tibius.files import digest, replacing
@@ -90,10 +90,10 @@ class Core:
         checkpoints.save(PUBLICATION, origin, {"path": str(path), "sha256": content})
         return path
 
-    def corrections(self, job: Job) -> Correction:
+    def correction_report(self, job: Job) -> CorrectionReport:
         """The replacements and doubts behind the note of a finished job."""
         self._finished_note(job)
-        return Correction.from_dict(job.checkpoints.load_outdated(CORRECTION))
+        return CorrectionReport.from_dict(job.checkpoints.load_outdated(CORRECTION))
 
     def _finished_note(self, job: Job) -> dict[str, Any]:
         """The note as last assembled, even if the lexicon has changed since then."""
@@ -137,8 +137,8 @@ class Core:
         origin = Origin("lexicon", after=TRANSCRIPTION, settings=settings)
         if job.checkpoints.load(CORRECTION, origin):
             return
-        correction = correct(self._raw_segments(job), self._lexicon)
-        job.checkpoints.save(CORRECTION, origin, asdict(correction))
+        report = correct(self._raw_segments(job), self._lexicon)
+        job.checkpoints.save(CORRECTION, origin, asdict(report))
 
     def _raw_segments(self, job: Job) -> list[Segment]:
         transcription = job.checkpoints.load(

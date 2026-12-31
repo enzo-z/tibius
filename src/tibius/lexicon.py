@@ -46,15 +46,17 @@ class Term:
     """A name of the campaign.
 
     `forms` has the canonical form in each language, "pt" and "en", or only "any" when
-    the same name is used in both. `kept` are other right names, such as a short one:
-    they are recognized and stay as spoken. `note` is the note of the vault about it.
+    the same name is used in both. `accepted` are other right names, such as a short
+    one: they are recognized and stay as spoken. `ordinary_words` tells that the name is
+    also ordinary speech, such as "divergência". `note` is the note of the vault about it.
     """
 
     forms: dict[str, str]
     category: str
     sources: tuple[str, ...]
-    kept: tuple[str, ...] = ()
+    accepted: tuple[str, ...] = ()
     variants: tuple[Variant, ...] = ()
+    ordinary_words: bool = False
     note: str | None = None
 
 
@@ -108,7 +110,7 @@ class Lexicon:
         return {
             key_of(name)
             for term in self.terms
-            for name in (*term.forms.values(), *term.kept)
+            for name in (*term.forms.values(), *term.accepted)
         }
 
     @cached_property
@@ -127,7 +129,7 @@ def _term(entry: dict[str, Any]) -> Term:
             forms=dict(entry["forms"]),
             category=entry["category"],
             sources=tuple(entry["sources"]),
-            kept=tuple(entry.get("kept", ())),
+            accepted=tuple(entry.get("accepted", ())),
             variants=tuple(
                 Variant(
                     text,
@@ -137,6 +139,7 @@ def _term(entry: dict[str, Any]) -> Term:
                 )
                 for text, variant in entry.get("variants", {}).items()
             ),
+            ordinary_words=entry.get("ordinary_words", False),
             note=entry.get("note"),
         )
     except KeyError as missing:

@@ -9,8 +9,8 @@ from tibius.lexicon import Lexicon, Reading, words_of
 # part of what produced a correction: raise it when the rules below change
 RULE_VERSION = 1
 
-# their names are ordinary words too, so they only have a capital if spoken text had one
-_ORDINARY_WORDS = {"rule", "spell"}
+# every name in them is ordinary words too; other terms say it one by one
+_ORDINARY_CATEGORIES = {"rule", "spell"}
 
 
 class Spoken(Protocol):
@@ -38,7 +38,10 @@ class Replacement:
 
 @dataclass(frozen=True)
 class Doubt:
-    """An ambiguous variant, left as it was, and the forms it may stand for."""
+    """A variant left as it was, and the forms it may stand for.
+
+    Either it is ambiguous, or more than one term has it as a variant.
+    """
 
     segment: int
     time: float
@@ -50,15 +53,15 @@ class Doubt:
 
 
 @dataclass(frozen=True)
-class Correction:
-    """The corrected text of each segment and the report of how it came to be."""
+class CorrectionReport:
+    """The corrected text of each segment, what was replaced and what is in doubt."""
 
     texts: list[str]
     replacements: list[Replacement]
     doubts: list[Doubt]
 
     @classmethod
-    def from_dict(cls, content: dict[str, Any]) -> "Correction":
+    def from_dict(cls, content: dict[str, Any]) -> "CorrectionReport":
         return cls(
             content["texts"],
             [Replacement(**entry) for entry in content["replacements"]],
@@ -66,27 +69,35 @@ class Correction:
         )
 
 
-def correct(segments: Sequence[Spoken], lexicon: Lexicon) -> Correction:
-    correction = Correction([], [], [])
+def correct(segments: Sequence[Spoken], lexicon: Lexicon) -> CorrectionReport:
+    report = CorrectionReport([], [], [])
     for position, segment in enumerate(segments):
         text, done = segment.text, 0
         pieces = []
         for start, end, readings in _variants_in(text, lexicon):
             original = text[start:end]
-            place = (position, segment.start, start, end, original)
+            place = {
+                "segment": position,
+                "time": segment.start,
+                "start": start,
+                "end": end,
+                "original": original,
+            }
             options = list(dict.fromkeys(_written(original, r) for r in readings))
             sources = list(
                 dict.fromkeys(s for r in readings for s in r.variant.sources)
             )
             if len(options) > 1 or any(r.variant.ambiguous for r in readings):
-                correction.doubts.append(Doubt(*place, options, sources))
+                report.doubts.append(Doubt(**place, options=options, sources=sources))
                 continue
             [result] = options
-            correction.replacements.append(Replacement(*place, result, sources))
+            report.replacements.append(
+                Replacement(**place, result=result, sources=sources)
+            )
             pieces += [text[done:start], result]
             done = end
-        correction.texts.append("".join([*pieces, text[done:]]))
-    return correction
+        report.texts.append("".join([*pieces, text[done:]]))
+    return report
 
 
 def _variants_in(text: str, lexicon: Lexicon) -> list[tuple[int, int, list[Reading]]]:
@@ -124,6 +135,7 @@ def _name_at(
 
 
 def _written(original: str, reading: Reading) -> str:
-    if reading.term.category in _ORDINARY_WORDS and original.islower():
-        return reading.form.lower()
-    return reading.form
+    """The form, which only gains a capital letter if it can be nothing but a name."""
+    term = reading.term
+    ordinary = term.ordinary_words or term.category in _ORDINARY_CATEGORIES
+    return reading.form.lower() if ordinary and original.islower() else reading.form

@@ -119,5 +119,5 @@ A troca de uma variante pela forma canônica no idioma em que a pessoa falou.
 _Avoid_: Tradução, revisão
 
 **Dúvida**:
-Uma variante ambígua encontrada na transcrição e deixada como estava, com os termos que ela pode representar. É resolvida na revisão.
+Uma variante encontrada na transcrição e deixada como estava, com os termos que ela pode representar, por ser ambígua ou por servir a mais de um termo. É resolvida na revisão.
 _Avoid_: Erro, pendência

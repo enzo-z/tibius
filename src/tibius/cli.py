@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
         job = core.prepare(options.gravacao, options.inicio, options.fim)
         print("Transcrevendo o trecho. Isso pode demorar.", flush=True)
         core.run(job)
-        report = core.corrections(job)
+        report = core.correction_report(job)
         print(
             f"Termos corrigidos: {len(report.replacements)}. "
             f"Em dúvida: {len(report.doubts)}. "

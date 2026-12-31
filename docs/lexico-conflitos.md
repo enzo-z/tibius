@@ -2,7 +2,11 @@
 
 Lista para o Enzo decidir. Nada aqui bloqueia a transcrição: enquanto não houver decisão, vale a coluna "Por enquanto".
 
-Para registrar uma decisão, edite o termo em `src/tibius/data/lexicon.json`, ponha `"enzo"` em `sources` e mova a linha para "Já decididos". Nenhuma transcrição é refeita, só a correção.
+Para registrar uma decisão, edite o termo em `src/tibius/data/lexicon.json` e mova a linha para "Já decididos". Nenhuma transcrição é refeita, só a correção.
+
+- **Grafia certa:** mude `forms` e ponha `"enzo"` em `sources` do termo.
+- **Nome que deve ser trocado:** ponha-o em `variants`, com `"enzo"` em `sources` da própria variante. É essa a origem que aparece no relatório de trocas; a do termo não aparece. Se a decisão muda a grafia certa, ponha `"enzo"` também nas variantes que já existem.
+- **Nome que deve ficar como foi dito:** ponha-o em `accepted`.
 
 Dicionários: **campanha** é `transcriber/dicionarios_campanha`; **wildemount A** é `tibius-main/dicionario_wildemount`; **wildemount B** é `transcriber/dicionario_wildemount`. Os dois `dicionario_dnd` não divergem entre si.
 
@@ -29,14 +33,53 @@ Dicionários: **campanha** é `transcriber/dicionarios_campanha`; **wildemount A
 | `Claret Order` e `Claret Orders` | campanha; wildemount B | "Claret Order" em inglês. A outra é aceita |
 | `The Myriad` e `Myriad` | wildemount A; wildemount B | "Myriad" em inglês. A outra é aceita |
 | `The Revelry` e `Revelry` | wildemount A; wildemount B e campanha | "Revelry" em inglês. A outra é aceita |
+| `Merrow's Valley` e `Marrow Valley` | campanha, que a trocava por "Vale da Medula"; wildemount A e B | "Marrow Valley" em inglês. "Merrow's Valley" **é trocada** por ela: a campanha já a tratava como erro |
+| `Matron of Ravens` e `Raven Queen` | campanha; wildemount A e campanha | São a mesma deusa. "Raven Queen" em inglês e "Rainha dos Corvos" em português. "Matron of Ravens" é aceita |
+| `Baliza de Luxon`, `Beacon de Luxon` e `Luxon Beacon` | campanha, que trocava as duas primeiras pela última | "Baliza de Luxon" em português e "Luxon Beacon" em inglês. "Beacon de Luxon" é aceita |
+| `Order of the Cobalt Soul`, `Cobalt Sanctuary` e `Cobalt Soul` | wildemount B, que trocava a segunda pela última | "Cobalt Soul" em inglês. As outras são aceitas |
+| `Plano Astral` e `Oceano Astral` | campanha, que trocava a primeira pela segunda | "Oceano Astral" em português. A outra é aceita. São mesmo o mesmo lugar? |
 
 "Aceita" quer dizer que o nome é reconhecido e fica como foi dito.
+
+### Formas curtas que antes eram expandidas
+
+Agora ficam como foram ditas, porque a transcrição não acrescenta palavras.
+
+| Forma curta | Virava | Dicionário |
+|---|---|---|
+| `Ludinus` | `Ludinus Da'leth` | wildemount A |
+| `Tibius` | `Tibius Mish` | campanha |
+| `Soltryce` | `Soltryce Academy` | campanha |
+| `Shadycreek` | `Shadycreek Run` | campanha |
+| `Starosta Fedar` | `Starosta Wyatt Fedar` | campanha, que também usa `Wyatt Fedar` |
+| `Bright Queen Leylas` | `Bright Queen Leylas Kryn` | wildemount A |
+
+### Artigo, plural e adaptação ao português
+
+Também são aceitos e ficam como foram ditos.
+
+| Nomes aceitos | Forma canônica | Dicionário |
+|---|---|---|
+| `o Gentleman`, `The Gentleman` | `Gentleman` | campanha; wildemount A |
+| `Traveler`, `the Traveler` | `The Traveler` | wildemount B |
+| `The Ruby of the Sea`, `the Ruby of the Sea` | `Ruby of the Sea` | wildemount B |
+| `The Luxon`, `the Luxon` | `Luxon` | wildemount B |
+| `The Mighty Nein`, `the Mighty Nein` | `Mighty Nein` | wildemount B |
+| `The Nonagon`, `the Nonagon` | `Nonagon` | wildemount B |
+| `The Somnovem`, `the Somnovem` | `Somnovem` | wildemount B |
+| `The Beacon`, `the Beacon` | `Beacon` | wildemount B |
+| `The Calamity` | `Calamity` | campanha |
+| `Luxon beacons` | `Luxon Beacon` | wildemount A |
+| `Volstruckers` | `Volstrucker` | wildemount B |
+| `Charmado` | `Charmed` | os dois `dicionario_dnd` |
+| `Grapplado` | `Grappled` | os dois `dicionario_dnd` |
+| `Dexteridade` | `Dexterity` | os dois `dicionario_dnd` |
+| `Polimorfe` | `Polymorph` | os dois `dicionario_dnd` |
 
 ### Outros pontos encontrados
 
 - `Antiga Toca Lamaçenta` (campanha) parece erro de digitação de "Lamacenta". Por enquanto, fica como estava no dicionário.
-- `Plano Astral` virava `Oceano Astral` (campanha). Por enquanto, são dois nomes aceitos do mesmo termo, e nenhum vira o outro.
-- `Cobalt Sanctuary` virava `Cobalt Soul` (wildemount B). Por enquanto, é um nome aceito da Cobalt Soul e fica como foi dito.
+- Seis formas em português só existiam sem acento e viravam a forma em inglês. Por enquanto, ganham o acento e continuam em português: `Bônus Ação`, `Exaustão`, `Caído`, `Inteligência`, `Anão` e `Divergência`.
 - `Rei` virava `Raei` (wildemount A). Foi descartado; ver `lexico-descartes.md`.
 
 ## Já decididos
@@ -59,4 +102,4 @@ A spec manda manter o idioma falado, então pares que só traduzem viraram as du
 Grafias decididas pelo Enzo na spec:
 
 - "Zentarin" é a forma canônica. O dicionário da campanha se contradizia: `Laxus Zentarin`, mas `Odo Zentorin`.
-- "Siff Duthar" é a forma canônica.
+- "Siff Duthar" é a forma canônica. O dicionário da campanha já concordava, então as trocas citam as duas origens.
