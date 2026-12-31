@@ -53,17 +53,34 @@ class Publisher:
             write_whole(target, content)
         return target, new
 
+    def check_work_folder(self, folder: Path) -> None:
+        """Refuse to keep checkpoints and audio in the real vault. It need not exist."""
+        if self._in_forbidden_vault(folder):
+            raise TibiusError(
+                f"A pasta de trabalho {folder} fica no vault real, que é somente "
+                "leitura durante o desenvolvimento. Escolha uma pasta fora dele."
+            )
+
     def _check_folder(self) -> None:
-        # compares the folders themselves, since one folder can be written in many ways
-        folder = self._folder.resolve()
-        if self._forbidden_vault.exists():
-            for ancestor in (folder, *folder.parents):
-                if ancestor.exists() and ancestor.samefile(self._forbidden_vault):
-                    raise TibiusError(
-                        "Publicação recusada: o destino fica no vault real, que é "
-                        "somente leitura durante o desenvolvimento."
-                    )
-        if not folder.is_dir():
+        if self._in_forbidden_vault(self._folder):
+            raise TibiusError(
+                "Publicação recusada: o destino fica no vault real, que é "
+                "somente leitura durante o desenvolvimento."
+            )
+        if not self._folder.is_dir():
             raise TibiusError(
                 f"O destino não parece um vault: falta a pasta {self._folder}"
             )
+
+    def _in_forbidden_vault(self, folder: Path) -> bool:
+        if not self._forbidden_vault.is_dir():
+            raise TibiusError(
+                f"O vault real não está em {self._forbidden_vault}, como diz a "
+                "configuração. Sem saber onde ele fica, nada é gravado."
+            )
+        # compares the folders themselves, since one folder can be written in many ways
+        folder = folder.resolve()
+        return any(
+            ancestor.exists() and ancestor.samefile(self._forbidden_vault)
+            for ancestor in (folder, *folder.parents)
+        )

@@ -47,18 +47,35 @@ def test_the_configured_real_vault_is_refused(
     assert not (tmp_path / "trabalho").exists()
 
 
-@pytest.mark.parametrize("content", [None, "{", "{}", '{"vault_real": ""}'])
+def test_a_work_folder_in_the_real_vault_is_refused(
+    config, recording, vault, real_vault, capsys
+):
+    before = sorted(real_vault.rglob("*"))
+
+    code = main(arguments(recording, vault, real_vault), config)
+
+    assert code == 1
+    assert "pasta de trabalho" in capsys.readouterr().err
+    assert sorted(real_vault.rglob("*")) == before
+
+
+@pytest.mark.parametrize(
+    "content",
+    [None, "{", "{}", '{"vault_real": ""}', '{"vault_real": "C:/vault/que/mudou"}'],
+)
 def test_nothing_is_published_without_knowing_the_real_vault(
     recording, vault, tmp_path, capsys, content
 ):
     config = tmp_path / "outra.json"
     if content is not None:
         config.write_text(content, encoding="utf-8")
+    before = sorted(vault.rglob("*"))
 
     code = main(arguments(recording, vault, tmp_path), config)
 
     assert code == 1
     assert "vault real" in capsys.readouterr().err
+    assert sorted(vault.rglob("*")) == before
 
 
 def test_a_name_the_console_cannot_show_does_not_break_the_message(

@@ -39,6 +39,7 @@ class Job:
 
 class Core:
     def __init__(self, work_dir: Path, publisher: Publisher, transcriber: Transcriber):
+        publisher.check_work_folder(work_dir)
         self._work_dir = work_dir
         self._publisher = publisher
         self._transcriber = transcriber
@@ -58,6 +59,7 @@ class Core:
 
     def run(self, job: Job) -> None:
         """Do the stages that are still missing, up to the text of the note."""
+        self._publisher.check_work_folder(job.folder)
         job.folder.mkdir(parents=True, exist_ok=True)
         self._extract(job)
         self._transcribe(job)
@@ -65,6 +67,7 @@ class Core:
 
     def publish(self, job: Job) -> Path:
         """Write the note of a finished job to the vault and return its path."""
+        self._publisher.check_work_folder(job.folder)
         checkpoints = job.checkpoints
         note = checkpoints.load(ASSEMBLY, self._origin(after=TRANSCRIPTION))
         if note is None:

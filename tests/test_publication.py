@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from support import ToneTranscriber
 
+from tibius.core import Core
 from tibius.errors import TibiusError
 from tibius.publisher import Publisher
 
@@ -24,18 +25,18 @@ def transcribed(core, recording):
     return job
 
 
-@pytest.mark.parametrize(
-    "disguise",
-    [
-        pytest.param(lambda path: path, id="as is"),
-        pytest.param(lambda path: Path(str(path).upper()), id="upper case"),
-        pytest.param(lambda path: Path(path.as_posix()), id="forward slashes"),
-        pytest.param(lambda path: path / "Lore" / ".." / "." / "", id="dot dot"),
-        pytest.param(lambda path: Path(f"\\\\?\\{path}"), id="extended prefix"),
-        pytest.param(lambda path: Path(f"{path}."), id="trailing dot"),
-        pytest.param(lambda path: path / "Sessions", id="folder inside it"),
-    ],
-)
+DISGUISES = [
+    pytest.param(lambda path: path, id="as is"),
+    pytest.param(lambda path: Path(str(path).upper()), id="upper case"),
+    pytest.param(lambda path: Path(path.as_posix()), id="forward slashes"),
+    pytest.param(lambda path: path / "Lore" / ".." / "." / "", id="dot dot"),
+    pytest.param(lambda path: Path(f"\\\\?\\{path}"), id="extended prefix"),
+    pytest.param(lambda path: Path(f"{path}."), id="trailing dot"),
+    pytest.param(lambda path: path / "Sessions", id="folder inside it"),
+]
+
+
+@pytest.mark.parametrize("disguise", DISGUISES)
 def test_the_real_vault_is_refused_however_it_is_written(real_vault, disguise):
     (real_vault / "Sessions" / "Sessions").mkdir()
     before = files_in(real_vault)
@@ -67,6 +68,44 @@ def test_a_link_placed_inside_the_copy_is_refused(
         core.publish(job)
 
     assert files_in(real_vault) == before
+
+
+def test_a_real_vault_that_is_not_where_configured_blocks_everything(vault, tmp_path):
+    """It may have been moved: the destination could be the vault itself."""
+    with pytest.raises(TibiusError, match="Vault Mudado"):
+        Publisher(vault, forbidden_vault=tmp_path / "Vault Mudado")
+
+
+@pytest.mark.parametrize("disguise", DISGUISES)
+@pytest.mark.parametrize("folder", [".", "trabalho/transcricoes"])
+def test_the_work_folder_may_not_be_in_the_real_vault(
+    vault, real_vault, disguise, folder
+):
+    before = files_in(real_vault)
+    folders = sorted(real_vault.rglob("*"))
+    publisher = Publisher(vault, forbidden_vault=real_vault)
+
+    with pytest.raises(TibiusError, match="pasta de trabalho"):
+        Core(disguise(real_vault) / folder, publisher, ToneTranscriber())
+
+    assert files_in(real_vault) == before
+    assert sorted(real_vault.rglob("*")) == folders
+
+
+@pytest.mark.parametrize("step", ["run", "publish"])
+def test_a_work_folder_that_became_a_link_to_the_real_vault_is_refused(
+    make_core, recording, vault, real_vault, tmp_path, step
+):
+    core = make_core()
+    job = transcribed(core, recording)
+    (tmp_path / "trabalho").rename(real_vault / "trabalho")
+    _winapi.CreateJunction(str(real_vault / "trabalho"), str(tmp_path / "trabalho"))
+    before = files_in(real_vault) | files_in(vault)
+
+    with pytest.raises(TibiusError, match="pasta de trabalho"):
+        getattr(core, step)(job)
+
+    assert files_in(real_vault) | files_in(vault) == before
 
 
 def test_a_folder_that_is_not_a_vault_is_refused(tmp_path, real_vault):
