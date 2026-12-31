@@ -678,6 +678,8 @@ def test_nothing_else_starts_while_an_engine_refuses_to_die(
     for stop in (queue.pause, queue.pause, lambda: queue.cancel(item.id)):
         with pytest.raises(TibiusError, match="não terminou"):
             stop()
+    # refused, the cancellation leaves the item also on disk
+    assert [kept["id"] for kept in queue_file(core)["items"]] == [item.id]
     engine.hold.unlink()
     queue.resume()
     # the user is told, instead of seeing a transcription that never advances
@@ -750,8 +752,11 @@ def test_an_item_that_cannot_start_says_why_and_the_next_one_runs(
         monkeypatch.setattr(subprocess, "Popen", start)
         raise OSError(1455, "The paging file is too small")
 
+    engine.failure = TibiusError("Falta o modelo.")
+    item = queue.add([jobs[0]])
+    wait_until(lambda: states(queue) == [FAILED])
     monkeypatch.setattr(subprocess, "Popen", fail_once)
-    queue.add([jobs[0]])
+    queue.requeue(item.id)
     wait_until(lambda: states(queue) == [FAILED])
     assert windows.open_groups == set()
 
@@ -765,6 +770,7 @@ def test_an_item_that_cannot_start_says_why_and_the_next_one_runs(
     no_memory, no_pickle, _ = queue.items
     assert "Não foi possível iniciar o processo" in no_memory.error
     assert "paging file" in no_memory.error
+    assert no_memory.stage is None  # not where it had failed before
     assert "Falha inesperada" in no_pickle.error
     assert "lock" in no_pickle.error
 
@@ -798,6 +804,34 @@ def test_a_process_stuck_at_the_start_holds_neither_the_interface_nor_the_queue(
     queue.resume()
     wait_until(lambda: states(queue) == [FAILED])
     assert "demorou demais para começar" in queue.items[0].error
+
+
+def test_the_time_to_start_does_not_limit_the_work_itself(
+    open_queue, engine, make_session, monkeypatch
+):
+    timers = []
+
+    class HandTimer(threading.Timer):
+        """Its time is up when the test says so."""
+
+        def start(self):
+            timers.append(self)
+
+        def time_is_up(self):
+            if not self.finished.is_set():
+                self.function()
+
+    monkeypatch.setattr(threading, "Timer", HandTimer)
+    core, queue = open_queue(engine)
+    engine.hold.touch()
+    queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    wait_until(lambda: queue.items[0].stage == "transcription")
+
+    [timer] = timers
+    timer.time_is_up()
+    engine.hold.unlink()
+
+    wait_until(lambda: states(queue) == [DONE])
 
 
 def test_a_failure_before_any_stage_points_to_the_recording_that_failed(
