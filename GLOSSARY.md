@@ -24,6 +24,20 @@ _Avoid_: Backlog, arquivo
 Um grupo de sessões consecutivas que compartilham lugar ou enredo, como Berleben.
 _Avoid_: Capítulo, temporada
 
+## Processamento
+
+**Fila**:
+As transcrições pedidas, processadas uma por vez na ordem em que estão. Pode ser pausada e retomada, e continua de onde parou depois de fechar a ferramenta.
+_Avoid_: Lista de tarefas, lote
+
+**Item**:
+Uma entrada da fila: uma sessão, com uma ou mais gravações na ordem dela.
+_Avoid_: Trabalho, tarefa, job
+
+**Etapa**:
+Um passo do processamento de uma gravação, como a extração do áudio ou a transcrição. Concluída, não é refeita na retomada.
+_Avoid_: Fase, passo
+
 ## Quem fala
 
 **Participante**:
