@@ -47,6 +47,12 @@ def lost(start: float, end: float) -> Segment:
             id="neighbouring losses become one mark",
         ),
         pytest.param(
+            [],
+            [(10, 14), (17, 20), (600, 604)],
+            [lost(10, 14), lost(17, 20), lost(600, 604)],
+            id="silence between two losses is not marked",
+        ),
+        pytest.param(
             [Segment(20, 22, "No meio.")],
             [(10, 14), (20, 22), (30, 34)],
             [lost(10, 14), Segment(20, 22, "No meio."), lost(30, 34)],

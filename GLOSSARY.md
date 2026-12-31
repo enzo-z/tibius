@@ -85,7 +85,7 @@ O registro fiel do que foi dito numa sessão, sem cortes nem reescrita, com os t
 _Avoid_: Resumo, ata
 
 **Fala inaudível**:
-Uma fala que se ouve na gravação mas que não pôde ser transcrita. Aparece marcada na transcrição, para não se confundir com silêncio.
+Uma fala que se ouve na gravação mas que não pôde ser transcrita. Quando dura 2 segundos ou mais, aparece marcada na transcrição, para não se confundir com silêncio.
 _Avoid_: Trecho inaudível, silêncio, lacuna
 
 **Nota de sessão**:

@@ -23,8 +23,9 @@ class Transcriber(Protocol):
     def transcribe(self, audio: Path) -> list[Segment]:
         """Transcribe a mono 16 kHz 16-bit WAV. Times count from the start of `audio`.
 
-        Speech that is detected but gives no text comes as a segment with empty text.
-        Silence gives no segment.
+        Speech that is detected but gives no text comes as a segment with empty text if
+        it lasts two seconds or more; anything shorter is left out, because it cannot be
+        told from the imprecision of the engines. Silence gives no segment.
         """
         ...
 
@@ -35,6 +36,7 @@ _SHORTEST_LOSS = 2.0
 # Engines may also skip speech and stretch the few words they got over all of it. Nobody
 # speaks slower than this, in seconds, so the rest of the speech has no text.
 _LONGEST_WORD = 1.5
+# A silence longer than this, in seconds, is not part of the speech around it.
 _LONGEST_PAUSE = 1.0
 
 
@@ -50,7 +52,8 @@ def with_lost_speech(
     result: list[Segment] = []
     for segment in sorted([*texts, *losses], key=lambda segment: segment.start):
         last = result[-1] if result else None
-        if last and not segment.text and not last.text:
+        both_lost = last and not segment.text and not last.text
+        if both_lost and segment.start - last.end <= _LONGEST_PAUSE:
             result[-1] = Segment(last.start, segment.end, "")
             continue
         if last and not segment.text and segment.start < last.end:
