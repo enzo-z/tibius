@@ -12,6 +12,7 @@ from pathlib import Path
 import av
 import numpy as np
 
+from tibius import processes
 from tibius.engines import Segment
 
 RATE = 44100
@@ -206,6 +207,34 @@ class DyingTranscriber(ToneTranscriber):
 
     def transcribe(self, audio: Path) -> list[Segment]:
         os._exit(3)
+
+
+class WindowsDouble:
+    """The real kernel32, which remembers the groups that are open.
+
+    While `stuck`, no process seems to end, as when a driver holds one.
+    """
+
+    def __init__(self):
+        self._real = processes._kernel32
+        self.open_groups = set()
+        self.stuck = False
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def CreateJobObjectW(self, *arguments):
+        group = self._real.CreateJobObjectW(*arguments)
+        self.open_groups.add(group)
+        return group
+
+    def CloseHandle(self, handle):
+        self.open_groups.discard(handle.value)
+        return self._real.CloseHandle(handle)
+
+    def WaitForSingleObject(self, *arguments):
+        timed_out = 0x102
+        return timed_out if self.stuck else self._real.WaitForSingleObject(*arguments)
 
 
 def wait_until(happened: Callable[[], object], seconds: float = 30) -> None:
