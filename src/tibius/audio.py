@@ -17,20 +17,27 @@ _BYTES_PER_SAMPLE = 2
 _SEEK_MARGIN = 2.0
 # Smaller differences between timestamps and decoded audio are rounding, not gaps.
 _GAP_TOLERANCE = SAMPLE_RATE // 20
+# How much of the end is read to find where the sound stops, in seconds.
+_TAIL = 10.0
+_END_TOLERANCE = 1.0
 
 
 def read_duration(source: Path) -> float:
-    """Length of the recording in seconds, as a player shows it."""
+    """How far the sound of the recording really goes, in seconds.
+
+    The duration in the file is not enough: it may be a guess from the bitrate, or be
+    what the recording had before being cut short. The end of the file tells the truth
+    and is quick to read; the whole file is only read when nothing is found there.
+    """
     with _open_recording(source) as container:
-        if container.duration is not None:
-            return container.duration / av.time_base
-        # interrupted captures do not record it: look for where the sound ends
-        ends = [
-            float((packet.pts + (packet.duration or 0)) * packet.time_base)
-            for packet in container.demux(container.streams.audio[0])
-            if packet.pts is not None
-        ]
-        return max(ends, default=0.0) - (container.start_time or 0) / av.time_base
+        declared = (container.duration or 0) / av.time_base
+    end = None
+    if declared > _TAIL:
+        end = _end_of_sound(source, since=declared - _TAIL)
+    if end is None:
+        end = _end_of_sound(source, since=0) or 0.0
+    # the last instants may lack sound; there, trust what a player shows
+    return declared if 0 <= declared - end < _END_TOLERANCE else end
 
 
 def extract_excerpt(source: Path, excerpt: Excerpt, target: Path) -> None:
@@ -70,6 +77,21 @@ def _open_recording(source: Path) -> Iterator[av.container.InputContainer]:
             f"Não foi possível ler a gravação {source}. O arquivo pode estar "
             f"corrompido ou não ser de áudio nem de vídeo. Detalhe: {error}"
         ) from error
+
+
+def _end_of_sound(source: Path, since: float) -> float | None:
+    """Where the last sound after `since` ends, or None if there is none."""
+    with _open_recording(source) as container:
+        stream = container.streams.audio[0]
+        origin = (container.start_time or 0) / av.time_base
+        if since > 0:
+            container.seek(int((since + origin) * av.time_base))
+        ends = [
+            float((packet.pts + (packet.duration or 0)) * packet.time_base) - origin
+            for packet in container.demux(stream)
+            if packet.pts is not None
+        ]
+        return max(ends, default=None)
 
 
 def _positioned_samples(source: Path, start: int) -> Iterator[tuple[int, bytes]]:

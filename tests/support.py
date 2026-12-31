@@ -19,6 +19,7 @@ def make_recording(
     codec: str,
     video: bool = False,
     options: dict[str, str] | None = None,
+    codec_options: dict[str, str] | None = None,
 ) -> Path:
     """Write a stereo recording that is silent except for a tone in each interval."""
     time = np.arange(seconds * RATE) / RATE
@@ -35,7 +36,8 @@ def make_recording(
             picture.cctx.width, picture.cctx.height = 64, 64
             picture.cctx.gop_size = seconds * 5
             picture.cctx.pix_fmt = "yuv420p"
-        sound = container.add_stream(codec, rate=48000 if codec == "libopus" else RATE)
+        rate = 48000 if codec == "libopus" else RATE
+        sound = container.add_stream(codec, rate=rate, options=codec_options)
         sound.cctx.layout = "stereo"
         for second in range(seconds):
             if video:
@@ -58,19 +60,42 @@ def make_recording(
 
 
 def copy_packets(
-    source: Path, target: Path, *, kind: str, drop: tuple[float, float] = (0, 0)
+    source: Path,
+    target: Path,
+    *,
+    kind: str | None = None,
+    drop: tuple[float, float] = (0, 0),
 ) -> Path:
-    """Copy one stream without re-encoding, leaving out an interval in seconds."""
+    """Copy without re-encoding, leaving out the sound of an interval in seconds.
+
+    `kind` chooses the only stream to keep, `audio` or `video`.
+    """
     with av.open(str(source)) as original, av.open(str(target), "w") as container:
-        stream = getattr(original.streams, kind)[0]
-        copy = container.add_stream_from_template(stream)
-        for packet in original.demux(stream):
+        copies = {
+            stream.index: container.add_stream_from_template(stream)
+            for stream in original.streams
+            if kind in (None, stream.type)
+        }
+        for packet in original.demux(*(original.streams[index] for index in copies)):
             if packet.dts is None:
                 continue
-            if drop[0] <= packet.pts * packet.time_base < drop[1]:
+            moment = packet.pts * packet.time_base
+            if packet.stream.type == "audio" and drop[0] <= moment < drop[1]:
                 continue
-            packet.stream = copy
+            packet.stream = copies[packet.stream.index]
             container.mux(packet)
+    return target
+
+
+def cut_file(source: Path, target: Path, *, second: float) -> Path:
+    """Copy the file only up to the sound of that second, as a copy cut short does."""
+    with av.open(str(source)) as original:
+        size = next(
+            packet.pos
+            for packet in original.demux(original.streams.audio[0])
+            if packet.pts * packet.time_base >= second
+        )
+    target.write_bytes(source.read_bytes()[:size])
     return target
 
 

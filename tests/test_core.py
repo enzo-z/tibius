@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from support import ToneTranscriber, copy_packets, make_recording
+from support import ToneTranscriber, copy_packets, cut_file, make_recording
 
 from tibius.errors import TibiusError
 
@@ -141,6 +141,108 @@ def test_a_capture_without_duration_still_has_an_end(make_core, tmp_path):
 
     with pytest.raises(TibiusError, match="00:00:20"):
         make_core().prepare(recording, start="00:00:10", end="00:00:25")
+
+
+@pytest.mark.parametrize(
+    ("name", "codec", "options", "codec_options"),
+    [
+        ("Sessão 13.aac", "aac", {}, {}),
+        # variable bitrate and no header that tells the duration
+        (
+            "Sessão 13.mp3",
+            "libmp3lame",
+            {"write_xing": "0"},
+            {"flags": "+qscale", "global_quality": "472"},
+        ),
+    ],
+)
+def test_a_duration_guessed_from_the_bitrate_does_not_hide_the_rest(
+    make_core, tmp_path, name, codec, options, codec_options
+):
+    """The loud beginning makes these files look shorter than they are."""
+    recording = make_recording(
+        tmp_path / name,
+        seconds=60,
+        beeps=[(0, 30), (52.1, 53), (56.9, 58)],
+        codec=codec,
+        options=options,
+        codec_options=codec_options,
+    )
+    core = make_core()
+
+    job = core.prepare(recording, start="00:00:50", end="00:01:00")
+    core.run(job)
+    text = core.publish(job).read_text(encoding="utf-8")
+
+    assert "**00:00:52** fala número 1" in text
+    assert "**00:00:56** fala número 2" in text
+    with pytest.raises(TibiusError, match="00:01:00"):
+        core.prepare(recording, start="00:00:50", end="00:01:01")
+
+
+@pytest.mark.parametrize(
+    ("name", "codec", "options"),
+    [
+        ("Sessão 13.mkv", "aac", {}),
+        ("Sessão 13.mp3", "libmp3lame", {}),
+        ("Sessão 13.mp4", "aac", {"movflags": "faststart"}),
+    ],
+)
+def test_a_file_cut_short_ends_where_its_sound_ends(
+    make_core, tmp_path, name, codec, options
+):
+    (tmp_path / "inteira").mkdir()
+    whole = make_recording(
+        tmp_path / "inteira" / name,
+        seconds=60,
+        beeps=[(37.1, 38)],
+        codec=codec,
+        options=options,
+    )
+    recording = cut_file(whole, tmp_path / name, second=40.5)
+    core = make_core()
+
+    for start, end in [("00:35", "00:45"), ("00:45", "00:50")]:
+        with pytest.raises(TibiusError, match="termina em 00:00:40"):
+            core.prepare(recording, start=start, end=end)
+
+    job = core.prepare(recording, start="00:00:30", end="00:00:40")
+    core.run(job)
+    assert "**00:00:37** fala número 1" in core.publish(job).read_text(encoding="utf-8")
+
+
+def test_a_video_that_goes_on_without_sound_ends_with_the_sound(
+    make_core, recording, tmp_path
+):
+    silent_end = copy_packets(
+        recording, tmp_path / "sem_som_no_fim.mkv", drop=(40.5, 60)
+    )
+
+    with pytest.raises(TibiusError, match="áudio da gravação termina em 00:00:40"):
+        make_core().prepare(silent_end, start="00:00:35", end="00:00:45")
+
+
+def test_a_recording_that_does_not_start_at_zero_is_timed_from_its_start(
+    make_core, tmp_path
+):
+    """Captures and cuts may keep the original clock; players show them from zero."""
+    whole = make_recording(
+        tmp_path / "inteira.mkv",
+        seconds=60,
+        beeps=[(37.1, 38), (41.9, 43)],
+        codec="aac",
+    )
+    recording = copy_packets(whole, tmp_path / "corte.mkv", kind="audio", drop=(-1, 5))
+    core = make_core()
+
+    job = core.prepare(recording, start="00:00:30", end="00:00:45")
+    core.run(job)
+    text = core.publish(job).read_text(encoding="utf-8")
+
+    assert "**00:00:32** fala número 1" in text
+    assert "**00:00:36** fala número 2" in text
+    with pytest.raises(TibiusError, match="00:00:54"):
+        core.prepare(recording, start="00:00:30", end="00:00:56")
 
 
 def test_a_missing_recording_is_named_in_the_refusal(make_core, tmp_path):

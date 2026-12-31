@@ -43,8 +43,8 @@ class Excerpt:
             )
         if excerpt.end > duration:
             raise TibiusError(
-                f"O trecho vai até {format_timestamp(excerpt.end)}, mas a gravação "
-                f"termina em {format_timestamp(duration)}."
+                f"O trecho vai até {format_timestamp(excerpt.end)}, mas o áudio da "
+                f"gravação termina em {format_timestamp(duration)}."
             )
         return excerpt
 
