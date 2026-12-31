@@ -79,10 +79,10 @@ class Result:
         return hashlib.sha256(repr(self.segments).encode("utf-8")).hexdigest()[:10]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="replace")
-    options = _parse()
+    options = _parse(argv)
     engines = {name: build_transcriber(name) for name in options.motores}
     try:
         source = Recording.locate(options.gravacao)
@@ -96,7 +96,7 @@ def main() -> int:
             audio.extract_excerpt(source.path, excerpt, wav)
             failures = _compare(engines, wav, excerpt, options.rodadas)
             if options.memoria:
-                _measure_memory(engines, wav)
+                failures += _measure_memory(engines, wav)
     except TibiusError as error:
         print(error, file=sys.stderr)
         return 1
@@ -120,22 +120,25 @@ def _compare(
                 failures[name] += 1
                 print(f"{turn} {name} ERRO {error}", flush=True)
                 continue
-            results[name].append(result)
             print(
                 f"{turn} {name} tempo={result.seconds:.1f}s {result.describe()}",
                 flush=True,
             )
-            if not any(segment.text for segment in segments):
+            if any(segment.text for segment in segments):
+                results[name].append(result)
+            else:
+                # its time stays out of the summary: the work was not done
                 failures[name] += 1
                 print(f"{turn} {name} ERRO nenhum texto", flush=True)
     for name, engine in engines.items():
         times = [result.seconds for result in results[name]]
+        counts = f"execuções={len(times)} erros={failures[name]}"
         if not times:
+            print(f"RESUMO {name} {engine.model}: {counts} sem tempo medido")
             continue
         median = statistics.median(times)
         print(
-            f"RESUMO {name} {engine.model}: execuções={len(times)} "
-            f"erros={failures[name]} "
+            f"RESUMO {name} {engine.model}: {counts} "
             f"textos_diferentes={len({r.fingerprint() for r in results[name]})} "
             f"mediana={median:.1f}s faixa={min(times):.1f}-{max(times):.1f}s "
             f"variação={(max(times) - min(times)) / median:.1%} "
@@ -145,13 +148,17 @@ def _compare(
     return sum(failures.values())
 
 
-def _measure_memory(engines: dict[str, Transcriber], wav: Path) -> None:
-    """One more run of whisper.cpp, out of the comparison: watching it costs time."""
+def _measure_memory(engines: dict[str, Transcriber], wav: Path) -> int:
+    """One more run of whisper.cpp, out of the comparison: watching it costs time.
+
+    Returns the number of failures.
+    """
     engine = engines.get("whisper.cpp")
     if engine is None:
-        return
+        return 0
     peaks: dict[str, int] = defaultdict(int)
     before: list[int] = []
+    watching = threading.Event()
     with subprocess.Popen(
         ["powershell", "-NoProfile", "-Command", GPU_COUNTERS],
         stdout=subprocess.PIPE,
@@ -164,26 +171,32 @@ def _measure_memory(engines: dict[str, Transcriber], wav: Path) -> None:
                 if kind == "adapter" and "dedicated" not in peaks:
                     before.append(int(value))
                 peaks[kind] = max(peaks[kind], int(value))
+                watching.set()
+            watching.set()  # it ended by itself, so there is nothing to wait for
 
         reader = threading.Thread(target=collect)
         reader.start()
         try:
-            time.sleep(5)
+            watching.wait(timeout=30)
             engine.transcribe(wav)
         finally:
             watcher.kill()
             reader.join()
+    if not before or not peaks.get("dedicated") or "shared" not in peaks:
+        print(f"MEMÓRIA {engine.model}: ERRO o uso da placa de vídeo não foi medido")
+        return 1
     megabytes = {kind: peak // 2**20 for kind, peak in peaks.items()}
     print(
         f"MEMÓRIA {engine.model}: "
-        f"pico_do_motor={megabytes.get('dedicated', 0)}MB "
-        f"pico_fora_da_placa={megabytes.get('shared', 0)}MB "
-        f"placa_antes={max(before, default=0) // 2**20}MB "
-        f"pico_da_placa={megabytes.get('adapter', 0)}MB"
+        f"pico_do_motor={megabytes['dedicated']}MB "
+        f"pico_fora_da_placa={megabytes['shared']}MB "
+        f"placa_antes={max(before) // 2**20}MB "
+        f"pico_da_placa={megabytes['adapter']}MB"
     )
+    return 0
 
 
-def _parse() -> argparse.Namespace:
+def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Compara os motores de transcrição.")
     parser.add_argument("gravacao", type=Path, help="arquivo de áudio ou vídeo")
     parser.add_argument("--inicio", required=True, help="HH:MM:SS ou MM:SS")
@@ -193,7 +206,7 @@ def _parse() -> argparse.Namespace:
     parser.add_argument(
         "--memoria", action="store_true", help="mede também a memória da placa de vídeo"
     )
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
