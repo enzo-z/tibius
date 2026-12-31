@@ -18,8 +18,10 @@ DEFAULT_MODEL = "large-v3-q8_0"
 _BUILT_MODELS = ("large-v3", DEFAULT_MODEL)
 
 _VAD_MODEL = "ggml-silero-v6.2.0.bin"
-# Longer silences or margins than these made whisper.cpp skip up to 30 s of speech at
-# a time, leaving a few words in their place. The defaults of faster-whisper do that here.
+# In one hour of a real session, these left 7 s of speech without text, against 32 s with
+# the 2000 and 400 ms that faster-whisper uses. In ten minutes of another one it was 2 s
+# against none, and the longer silences gave a few more words in both: only the golden
+# set can tell which is right.
 _VAD_OPTIONS = ("-vt", "0.5", "-vspd", "250", "-vsd", "100", "-vp", "200")
 # Finds what was lost: pauses are left out, or they would look like lost speech.
 _LOSS_OPTIONS = ("-vt", "0.5", "-vspd", "250", "-vsd", "500", "-vp", "0")
