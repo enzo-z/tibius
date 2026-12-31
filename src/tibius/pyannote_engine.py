@@ -107,6 +107,7 @@ class PyannoteDiarizer:
 
     def _download(self, token: str) -> Path:
         from huggingface_hub import hf_hub_download, model_info
+        from huggingface_hub.errors import HTTPError, XetDownloadError
 
         try:
             # without a connection this fails at once, and the downloads keep trying
@@ -117,12 +118,19 @@ class PyannoteDiarizer:
                 # all of the same version, whose name is that of the folder
                 hf_hub_download(self.model, name, revision=folder.name, token=token)
             return folder
-        except Exception as error:
-            cause = error.__cause__ or error  # the library wraps some answers
-            status = getattr(getattr(cause, "response", None), "status_code", None)
-            detail = str(cause).replace(token, "***")
-        # out of the handler, so that the original error, which may have the token, does
-        # not go along with this one
+        except (
+            OSError,
+            ValueError,
+            RuntimeError,
+            HTTPError,
+            XetDownloadError,
+        ) as error:
+            # `from None`: the original error may have the token
+            raise self._download_failure(error, token) from None
+
+    def _download_failure(self, error: Exception, token: str) -> TibiusError:
+        cause = error.__cause__ or error  # the library wraps some answers
+        status = getattr(getattr(cause, "response", None), "status_code", None)
         if status == 401:
             reason = "O Hugging Face não reconheceu o token em HF_TOKEN"
         elif status == 403:
@@ -132,12 +140,12 @@ class PyannoteDiarizer:
                 "modelos com termos"
             )
         else:
-            raise TibiusError(
+            return TibiusError(
                 "Não foi possível baixar o modelo que separa as vozes. Confira a "
                 "conexão com a internet e o espaço em disco e tente de novo. "
-                f"Detalhe: {detail}"
+                f"Detalhe: {str(cause).replace(token, '***')}"
             )
-        raise TibiusError(self._explain(reason))
+        return TibiusError(self._explain(reason))
 
     def _explain(self, reason: str) -> str:
         page = f"{_PAGE}/{self.model}"
