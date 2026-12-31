@@ -45,12 +45,12 @@ def extract_excerpt(source: Path, excerpt: Excerpt, target: Path) -> None:
         for position, samples in _positioned_samples(source, excerpt.start):
             if position >= total:
                 break
-            heard = True
             if position > written:
                 wav.writeframes(bytes((position - written) * _BYTES_PER_SAMPLE))
                 written = position
             fresh = samples[(written - position) * _BYTES_PER_SAMPLE :]
             fresh = fresh[: (total - written) * _BYTES_PER_SAMPLE]
+            heard = heard or bool(fresh)
             wav.writeframes(fresh)
             written += len(fresh) // _BYTES_PER_SAMPLE
         wav.writeframes(bytes((total - written) * _BYTES_PER_SAMPLE))

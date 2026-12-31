@@ -163,14 +163,17 @@ def test_a_video_without_sound_is_refused(make_core, recording, tmp_path):
         make_core().prepare(mute, start="00:00", end="00:10")
 
 
-def test_an_excerpt_where_the_sound_is_missing_is_reported(make_core, tmp_path):
+@pytest.mark.parametrize("gap_start", [10, 20])
+def test_an_excerpt_where_the_sound_is_missing_is_reported(
+    make_core, tmp_path, gap_start
+):
     whole = make_recording(
         tmp_path / "inteira.mkv", seconds=60, beeps=[(41.9, 43)], codec="aac"
     )
     recording = copy_packets(
-        whole, tmp_path / "com_falha.mkv", kind="audio", drop=(10, 50)
+        whole, tmp_path / "com_falha.mkv", kind="audio", drop=(gap_start, 50)
     )
     core = make_core()
 
     with pytest.raises(TibiusError, match="Não há áudio neste trecho"):
-        core.run(core.prepare(recording, start="00:00:20", end="00:00:30"))
+        core.run(core.prepare(recording, start="00:00:21", end="00:00:30"))
