@@ -6,6 +6,7 @@ requires-python = "==3.12.*"
 dependencies = [
     "av>=14",
     "faster-whisper>=1.2",
+    "huggingface-hub>=1",
     "numpy>=2",
 ]
 
