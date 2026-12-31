@@ -34,7 +34,7 @@ class Publisher:
         """Write the note and return its path and digest.
 
         `last_published` is the digest of the note as this tool last wrote it. A note
-        with any other content belongs to the user and is left alone.
+        with any other content may be the user's and is left alone.
         """
         self._check_folder()
         target = self._folder / name
@@ -44,9 +44,11 @@ class Publisher:
         if current != new:
             if target.exists() and current != last_published:
                 raise TibiusError(
-                    f"A nota {target} foi editada ou não foi criada por esta "
-                    "ferramenta, por isso não foi alterada. Renomeie ou mova a nota "
-                    "e publique de novo."
+                    f"Já existe uma nota em {target}, e ela não corresponde à última "
+                    "publicação registrada deste trecho, por isso não foi alterada. "
+                    "Ela pode ter sido editada, ser de outra gravação com o mesmo nome "
+                    "ou ter sobrado de uma publicação interrompida. Renomeie ou mova a "
+                    "nota e publique de novo."
                 )
             write_whole(target, content)
         return target, new

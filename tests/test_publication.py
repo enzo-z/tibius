@@ -1,6 +1,8 @@
 """What the publisher may and may not do to a vault."""
 
 import _winapi
+import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -129,6 +131,71 @@ def test_a_note_the_tool_did_not_create_is_never_overwritten(
         core.publish(transcribed(core, recording))
 
     assert note.read_text(encoding="utf-8") == "escrita pelo Mestre"
+
+
+def test_the_refusal_does_not_blame_the_user_after_an_interrupted_publication(
+    make_core, recording, monkeypatch
+):
+    """The note is the tool's own, but the record of having written it was lost."""
+    first = make_core(ToneTranscriber("modelo-a"))
+    note = first.publish(transcribed(first, recording))
+    second = make_core(ToneTranscriber("modelo-b"))
+    job = transcribed(second, recording)
+    real_replace = os.replace
+
+    def die_before_the_record(source, target):
+        if Path(target).name == "publication.json":
+            raise KeyboardInterrupt
+        real_replace(source, target)
+
+    monkeypatch.setattr(os, "replace", die_before_the_record)
+    with pytest.raises(KeyboardInterrupt):
+        second.publish(job)
+    monkeypatch.undo()
+    third = make_core(ToneTranscriber("modelo-c"))
+    job = transcribed(third, recording)
+    before = note.read_bytes()
+
+    with pytest.raises(TibiusError, match="publicação interrompida") as refusal:
+        third.publish(job)
+
+    assert "foi editada ou não foi criada" not in str(refusal.value)
+    assert b"modelo-b" in before
+    assert note.read_bytes() == before
+
+
+def test_the_refusal_admits_a_note_from_a_namesake_recording(
+    make_core, recording, tmp_path
+):
+    (tmp_path / "outra").mkdir()
+    namesake = shutil.copy2(recording, tmp_path / "outra" / "Session-37_p1.mkv")
+    core = make_core(ToneTranscriber(says="primeira gravação"))
+    note = core.publish(transcribed(core, recording))
+    before = note.read_bytes()
+    core = make_core(ToneTranscriber(says="segunda gravação"))
+
+    with pytest.raises(TibiusError, match="outra gravação com o mesmo nome") as refusal:
+        core.publish(transcribed(core, Path(namesake)))
+
+    assert "foi editada ou não foi criada" not in str(refusal.value)
+    assert note.read_bytes() == before
+
+
+def test_an_interrupted_publication_leaves_nothing_in_the_vault(
+    make_core, recording, vault, monkeypatch
+):
+    core = make_core()
+    job = transcribed(core, recording)
+    before = files_in(vault)
+
+    def die(source, target):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(os, "replace", die)
+    with pytest.raises(KeyboardInterrupt):
+        core.publish(job)
+
+    assert files_in(vault) == before
 
 
 def test_an_untouched_note_is_updated_by_a_new_transcription(make_core, recording):
