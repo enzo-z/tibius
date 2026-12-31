@@ -30,6 +30,33 @@ def test_excerpt_from_the_middle_becomes_a_note_timed_by_the_recording(
     assert "**00:00:41** fala número 2" in text
     assert "fala número 3" not in text  # the tone at 10 s is outside the excerpt
     assert 'gravacao: "Session-37_p1.mp4"' in text
+    assert 'inicio: "00:00:30"' in text
+    assert 'fim: "00:00:45"' in text
+    assert 'motor: "motor-de-teste"' in text
+    assert "## Session-37_p1.mp4 (00:00:30 a 00:00:45)" in text
+
+
+def test_an_excerpt_without_speech_says_so_in_the_note(make_core, recording):
+    core = make_core()
+
+    job = core.prepare(recording, start="00:00:15", end="00:00:30")
+    core.run(job)
+
+    text = core.publish(job).read_text(encoding="utf-8")
+    assert "Nenhuma fala reconhecida neste trecho" in text
+
+
+def test_a_model_given_as_a_windows_path_keeps_the_properties_readable(
+    make_core, recording
+):
+    """Obsidian reads them as YAML, where a lone backslash in quotes is an escape."""
+    core = make_core(ToneTranscriber("C:\\modelos\\xadrez"))
+
+    job = core.prepare(recording, start="00:00:30", end="00:00:45")
+    core.run(job)
+
+    text = core.publish(job).read_text(encoding="utf-8")
+    assert r'modelo: "C:\\modelos\\xadrez"' in text
 
 
 @pytest.mark.parametrize(

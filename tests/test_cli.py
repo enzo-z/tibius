@@ -6,7 +6,9 @@ import subprocess
 import sys
 
 import pytest
+from support import ToneTranscriber
 
+from tibius import cli
 from tibius.cli import main
 
 
@@ -25,6 +27,49 @@ def arguments(recording, vault, tmp_path, start="00:00:30", end="00:00:45"):
         *("--vault", str(vault)),
         *("--trabalho", str(tmp_path / "trabalho")),
     ]
+
+
+def test_the_command_publishes_the_note_and_says_where(
+    config, recording, vault, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setattr(cli, "FasterWhisperTranscriber", ToneTranscriber)
+
+    code = main(
+        [*arguments(recording, vault, tmp_path), "--modelo", "modelo-b"], config
+    )
+
+    assert code == 0
+    [note] = vault.rglob("*-Transcricao.md")
+    text = note.read_text(encoding="utf-8")
+    assert "**00:00:37** fala número 1" in text
+    assert 'modelo: "modelo-b"' in text
+    assert str(note) in capsys.readouterr().out
+
+
+def test_an_interruption_explains_how_to_continue(
+    config, recording, vault, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setattr(
+        cli,
+        "FasterWhisperTranscriber",
+        lambda model: ToneTranscriber(model, failure=KeyboardInterrupt()),
+    )
+
+    code = main(arguments(recording, vault, tmp_path), config)
+
+    assert code == 130
+    assert "continuar de onde parou" in capsys.readouterr().err
+
+
+def test_a_work_folder_that_cannot_be_created_ends_with_a_message(
+    config, recording, vault, tmp_path, capsys
+):
+    (tmp_path / "trabalho").write_text("isto é um arquivo", encoding="utf-8")
+
+    code = main(arguments(recording, vault, tmp_path), config)
+
+    assert code == 1
+    assert "Falha ao ler ou gravar um arquivo" in capsys.readouterr().err
 
 
 def test_bad_timing_ends_with_a_message_and_an_error_code(
