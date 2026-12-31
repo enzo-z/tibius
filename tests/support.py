@@ -87,16 +87,36 @@ def copy_packets(
     return target
 
 
-def cut_file(source: Path, target: Path, *, second: float) -> Path:
-    """Copy the file only up to the sound of that second, as a copy cut short does."""
-    with av.open(str(source)) as original:
-        size = next(
-            packet.pos
-            for packet in original.demux(original.streams.audio[0])
-            if packet.pts * packet.time_base >= second
-        )
+def cut_file(source: Path, target: Path, *, second: float, extra: int = 0) -> Path:
+    """Copy the file only up to the sound of that second, as a copy cut short does.
+
+    `extra` bytes of the next packet are kept, as when the cut falls inside it.
+    """
+    size = _byte_of(source, second) + extra
     target.write_bytes(source.read_bytes()[:size])
     return target
+
+
+def add_zeros(source: Path, target: Path, *, count: int, second: float | None = None):
+    """Copy the file with a run of zeros before the sound of that second, or at the end.
+
+    Interrupted writes and copies of damaged disks leave files like these.
+    """
+    data = source.read_bytes()
+    size = len(data) if second is None else _byte_of(source, second)
+    target.write_bytes(data[:size] + bytes(count) + data[size:])
+    return target
+
+
+def _byte_of(source: Path, second: float) -> int:
+    """Where in the file the sound of that second starts, counting from the start."""
+    with av.open(str(source)) as original:
+        origin = (original.start_time or 0) / av.time_base
+        return next(
+            packet.pos
+            for packet in original.demux(original.streams.audio[0])
+            if packet.pts * packet.time_base - origin >= second
+        )
 
 
 class ToneTranscriber:

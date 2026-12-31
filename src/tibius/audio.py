@@ -31,11 +31,16 @@ def read_duration(source: Path) -> float:
     """
     with _open_recording(source) as container:
         declared = (container.duration or 0) / av.time_base
-    end = None
+    end, broke_off = None, False
     if declared > _TAIL:
-        end = _end_of_sound(source, since=declared - _TAIL)
+        end, broke_off = _end_of_sound(source, since=declared - _TAIL)
     if end is None:
-        end = _end_of_sound(source, since=0) or 0.0
+        end, broke_off = _end_of_sound(source, since=0)
+    if broke_off:
+        # reading stopped at damage; seeking may still reach sound that comes after
+        last, _ = _end_of_sound(source, since=declared - _END_TOLERANCE)
+        end = max(end or 0.0, last or 0.0)
+    end = end or 0.0
     # the last instants may lack sound; there, trust what a player shows
     return declared if 0 <= declared - end < _END_TOLERANCE else end
 
@@ -79,19 +84,30 @@ def _open_recording(source: Path) -> Iterator[av.container.InputContainer]:
         ) from error
 
 
-def _end_of_sound(source: Path, since: float) -> float | None:
-    """Where the last sound after `since` ends, or None if there is none."""
+def _end_of_sound(source: Path, since: float) -> tuple[float | None, bool]:
+    """Where the last sound read after `since` ends, and whether reading broke off.
+
+    A file that was cut short or damaged makes FFmpeg fail here, in the seek or
+    partway through; what was read until then still counts. Only reading from the
+    beginning and finding nothing means that the file cannot be read.
+    """
     with _open_recording(source) as container:
         stream = container.streams.audio[0]
         origin = (container.start_time or 0) / av.time_base
-        if since > 0:
-            container.seek(int((since + origin) * av.time_base))
-        ends = [
-            float((packet.pts + (packet.duration or 0)) * packet.time_base) - origin
-            for packet in container.demux(stream)
-            if packet.pts is not None
-        ]
-        return max(ends, default=None)
+        end = None
+        try:
+            if since > 0:
+                container.seek(int((since + origin) * av.time_base))
+            for packet in container.demux(stream):
+                if packet.pts is not None:
+                    stop = (packet.pts + (packet.duration or 0)) * packet.time_base
+                    stop = float(stop) - origin
+                    end = stop if end is None else max(end, stop)
+        except av.FFmpegError:
+            if since <= 0 and end is None:
+                raise
+            return end, True
+        return end, False
 
 
 def _positioned_samples(source: Path, start: int) -> Iterator[tuple[int, bytes]]:

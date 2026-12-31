@@ -3,7 +3,13 @@
 from pathlib import Path
 
 import pytest
-from support import ToneTranscriber, copy_packets, cut_file, make_recording
+from support import (
+    ToneTranscriber,
+    add_zeros,
+    copy_packets,
+    cut_file,
+    make_recording,
+)
 
 from tibius.errors import TibiusError
 
@@ -208,15 +214,19 @@ def test_a_duration_guessed_from_the_bitrate_does_not_hide_the_rest(
 
 
 @pytest.mark.parametrize(
-    ("name", "codec", "options"),
+    ("name", "codec", "options", "extra", "zeros"),
     [
-        ("Sessão 13.mkv", "aac", {}),
-        ("Sessão 13.mp3", "libmp3lame", {}),
-        ("Sessão 13.mp4", "aac", {"movflags": "faststart"}),
+        ("Sessão 13.mkv", "aac", {}, 0, 0),
+        ("Sessão 13.mp3", "libmp3lame", {}, 0, 0),
+        ("Sessão 13.mp4", "aac", {"movflags": "faststart"}, 0, 0),
+        # the cut falls inside the header of a frame, which FFmpeg reports as an error
+        ("Sessão 13.aac", "aac", {}, 3, 0),
+        # and so does it when zeros follow the last packet
+        ("Sessão 13.ts", "aac", {}, 0, 5000),
     ],
 )
 def test_a_file_cut_short_ends_where_its_sound_ends(
-    make_core, tmp_path, name, codec, options
+    make_core, tmp_path, name, codec, options, extra, zeros
 ):
     (tmp_path / "inteira").mkdir()
     whole = make_recording(
@@ -226,7 +236,8 @@ def test_a_file_cut_short_ends_where_its_sound_ends(
         codec=codec,
         options=options,
     )
-    recording = cut_file(whole, tmp_path / name, second=40.5)
+    recording = cut_file(whole, tmp_path / name, second=40.5, extra=extra)
+    add_zeros(recording, recording, count=zeros)
     core = make_core()
 
     for start, end in [("00:35", "00:45"), ("00:45", "00:50")]:
@@ -236,6 +247,67 @@ def test_a_file_cut_short_ends_where_its_sound_ends(
     job = core.prepare(recording, start="00:00:30", end="00:00:40")
     core.run(job)
     assert "**00:00:37** fala número 1" in core.publish(job).read_text(encoding="utf-8")
+
+
+def test_a_cut_that_stops_ffmpeg_from_seeking_leaves_the_rest_readable(
+    make_core, tmp_path
+):
+    """This FLAC, cut inside a frame, refuses to seek to its last seconds."""
+    whole = make_recording(
+        tmp_path / "inteira.flac",
+        seconds=60,
+        beeps=[(20.2, 21), (37.1, 38), (52.1, 53), (58, 59)],
+        codec="flac",
+    )
+    recording = cut_file(whole, tmp_path / "Sessão 13.flac", second=52.4, extra=3)
+    core = make_core()
+
+    with pytest.raises(TibiusError, match="termina em 00:00:52"):
+        core.prepare(recording, start="00:00:45", end="00:00:55")
+
+    job = core.prepare(recording, start="00:00:30", end="00:00:45")
+    core.run(job)
+    assert "**00:00:37** fala número 1" in core.publish(job).read_text(encoding="utf-8")
+
+
+def test_zeros_left_at_the_end_of_a_file_do_not_make_it_unreadable(make_core, tmp_path):
+    whole = make_recording(
+        tmp_path / "inteira.ts", seconds=60, beeps=[(37.1, 38)], codec="aac"
+    )
+    recording = add_zeros(whole, tmp_path / "Sessão 13.ts", count=5000)
+    core = make_core()
+
+    with pytest.raises(TibiusError, match="termina em 00:01:00"):
+        core.prepare(recording, start="00:00:50", end="00:01:01")
+
+    job = core.prepare(recording, start="00:00:30", end="00:00:45")
+    core.run(job)
+    assert "**00:00:37** fala número 1" in core.publish(job).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("name", "codec"), [("Sessão 13.ts", "aac"), ("Sessão 13.ogg", "libopus")]
+)
+def test_damage_near_the_end_does_not_hide_the_sound_after_it(
+    make_core, tmp_path, name, codec
+):
+    """Reading stops at the damage, but what comes after can still be asked for."""
+    whole = make_recording(
+        tmp_path / f"inteira{Path(name).suffix}",
+        seconds=60,
+        beeps=[(58.1, 59)],
+        codec=codec,
+    )
+    recording = add_zeros(whole, tmp_path / name, count=100_000, second=54)
+    core = make_core()
+
+    job = core.prepare(recording, start="00:00:57", end="00:01:00")
+    core.run(job)
+    assert "**00:00:58** fala número 1" in core.publish(job).read_text(encoding="utf-8")
+
+    # an excerpt that needs the damaged part is still reported
+    with pytest.raises(TibiusError, match="Não foi possível ler"):
+        core.run(core.prepare(recording, start="00:00:50", end="00:01:00"))
 
 
 def test_a_video_that_goes_on_without_sound_ends_with_the_sound(
