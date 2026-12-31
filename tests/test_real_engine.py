@@ -3,7 +3,9 @@
 import json
 import shutil
 import subprocess
+import wave
 
+import numpy as np
 import pytest
 
 from tibius.cli import build_transcriber, main
@@ -22,19 +24,15 @@ ENGINES = [
 ]
 
 
-@pytest.fixture(scope="module")
-def speech(tmp_path_factory):
-    """Twenty seconds of silence, then a sentence in Windows' Brazilian voice."""
-    path = tmp_path_factory.mktemp("fala") / "Sessão 1.wav"
+def speak(path, prompt):
+    """Record what these PowerShell lines put in `$prompt`, in Windows' own voice."""
     script = f"""
         Add-Type -AssemblyName System.Speech
         $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
         $voice.SelectVoice('Microsoft Maria Desktop')
         $voice.SetOutputToWaveFile('{path}')
         $prompt = New-Object System.Speech.Synthesis.PromptBuilder
-        $prompt.AppendBreak([TimeSpan]::FromSeconds(20))
-        $prompt.AppendText('Os aventureiros chegaram na cidade durante a noite.')
-        $prompt.AppendBreak([TimeSpan]::FromSeconds(6))
+        {prompt}
         $voice.Speak($prompt)
         $voice.Dispose()
     """
@@ -42,16 +40,59 @@ def speech(tmp_path_factory):
     return path
 
 
+@pytest.fixture(scope="module")
+def speech(tmp_path_factory):
+    """Twenty seconds of silence, then a sentence in Windows' Brazilian voice."""
+    return speak(
+        tmp_path_factory.mktemp("fala") / "Sessão 1.wav",
+        """
+        $prompt.AppendBreak([TimeSpan]::FromSeconds(20))
+        $prompt.AppendText('Os aventureiros chegaram na cidade durante a noite.')
+        $prompt.AppendBreak([TimeSpan]::FromSeconds(6))
+        """,
+    )
+
+
+@pytest.fixture(scope="module")
+def babble(tmp_path_factory):
+    """Three seconds of silence, some 14 of a voice without words, and silence again.
+
+    It is a sentence cut in pieces of 20 ms and shuffled: it still sounds like someone
+    talking, but there is nothing to understand.
+    """
+    folder = tmp_path_factory.mktemp("balbucio")
+    sentence = speak(
+        folder / "frase.wav",
+        """
+        $prompt.AppendText('Os aventureiros chegaram na cidade durante a noite e')
+        $prompt.AppendText(' procuraram uma taverna aberta perto do porto, mas todas')
+        $prompt.AppendText(' as portas estavam trancadas e ninguem respondeu aos')
+        $prompt.AppendText(' chamados deles.')
+        """,
+    )
+    path = folder / "Sessão 2.wav"
+    with wave.open(str(sentence), "rb") as source, wave.open(str(path), "wb") as target:
+        rate = source.getframerate()
+        samples = np.frombuffer(source.readframes(source.getnframes()), dtype=np.int16)
+        piece = rate // 50
+        pieces = samples[: samples.size // piece * piece].reshape(-1, piece)
+        shuffled = pieces[np.random.default_rng(2).permutation(len(pieces))]
+        target.setparams(source.getparams())
+        silence = bytes(2 * 3 * rate)
+        target.writeframes(silence + shuffled.tobytes() + silence)
+    return path
+
+
 @pytest.fixture
-def transcribe(speech, vault, real_vault, tmp_path):
-    """Run the command on part of the speech; give the note and the segments."""
+def transcribe(vault, real_vault, tmp_path):
+    """Run the command on part of a recording; give the note and the segments."""
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"vault_real": str(real_vault)}), encoding="utf-8")
 
-    def run(arguments, start, end):
+    def run(recording, arguments, start, end):
         code = main(
             [
-                str(speech),
+                str(recording),
                 *("--inicio", start, "--fim", end, *arguments),
                 *("--vault", str(vault), "--trabalho", str(tmp_path / "trabalho")),
             ],
@@ -68,8 +109,10 @@ def transcribe(speech, vault, real_vault, tmp_path):
 
 
 @pytest.mark.parametrize(("arguments", "identity"), ENGINES)
-def test_real_engine_goes_from_recording_to_note(transcribe, arguments, identity):
-    text, checkpoint = transcribe(arguments, "00:00:15", "00:00:28")
+def test_real_engine_goes_from_recording_to_note(
+    transcribe, speech, arguments, identity
+):
+    text, checkpoint = transcribe(speech, arguments, "00:00:15", "00:00:28")
 
     assert "noite" in text
     assert "**00:00:20**" in text or "**00:00:19**" in text
@@ -82,11 +125,24 @@ def test_real_engine_goes_from_recording_to_note(transcribe, arguments, identity
 
 
 @pytest.mark.parametrize(("arguments", "identity"), ENGINES)
-def test_silence_gives_no_text_and_no_mark(transcribe, arguments, identity):
-    text, checkpoint = transcribe(arguments, "00:00:02", "00:00:17")
+def test_silence_gives_no_text_and_no_mark(transcribe, speech, arguments, identity):
+    text, checkpoint = transcribe(speech, arguments, "00:00:02", "00:00:17")
 
     assert checkpoint["output"]["segments"] == []
     assert "Nenhuma fala reconhecida" in text
+
+
+@pytest.mark.parametrize(("arguments", "identity"), ENGINES)
+def test_a_voice_without_words_is_marked_as_lost_speech(
+    transcribe, babble, arguments, identity
+):
+    text, checkpoint = transcribe(babble, arguments, "00:00:00", "00:00:19")
+
+    lost = [s for s in checkpoint["output"]["segments"] if not s["text"]]
+    assert lost
+    assert "inaudível" in text
+    # the silence before and after is not part of what was lost
+    assert all(2.5 <= s["start"] < s["end"] <= 18 for s in lost)
 
 
 @pytest.mark.parametrize("engine", ["whisper.cpp", "faster-whisper"])
