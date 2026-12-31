@@ -47,7 +47,7 @@ Um personagem que não pertence a nenhum jogador.
 _Avoid_: Figurante
 
 **Voz**:
-Um agrupamento de falas que soam como a mesma pessoa, ainda sem nome. Leva um número, como em "Voz 1", que só vale dentro da gravação: a Voz 1 de outra gravação pode ser outra pessoa.
+Um agrupamento de falas que soam como a mesma pessoa, ainda sem nome. Leva um número, como em "Voz 1", que só vale dentro do trecho transcrito: a Voz 1 de outro trecho, mesmo da mesma gravação, pode ser outra pessoa.
 _Avoid_: Speaker, Falante 1
 
 **Voz desconhecida**:
