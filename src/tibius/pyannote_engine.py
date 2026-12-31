@@ -6,6 +6,7 @@ import re
 import warnings
 import wave
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -44,6 +45,13 @@ class PyannoteDiarizer:
     def __init__(self, model: str = "pyannote/speaker-diarization-community-1"):
         self.model = model
 
+    def settings(self, participants: int | None) -> dict[str, Any]:
+        # Not the size of the batches: it changes the time and not the turns.
+        return {"max_voices": participants and participants + _SPARE_VOICES}
+
+    def check(self) -> None:
+        self._find_requirements()
+
     def diarize(self, audio: Path, participants: int | None) -> list[Turn]:
         pipeline = self._load_pipeline()
         import torch
@@ -54,7 +62,7 @@ class PyannoteDiarizer:
         waveform = torch.from_numpy(samples.astype(np.float32) / 32768)[None]
         result = pipeline(
             {"waveform": waveform, "sample_rate": rate},
-            max_speakers=participants and participants + _SPARE_VOICES,
+            max_speakers=self.settings(participants)["max_voices"],
         )
         # exclusive: where people talk over each other, only the one who stands out
         return [
@@ -64,13 +72,18 @@ class PyannoteDiarizer:
             )
         ]
 
-    def _load_pipeline(self):
+    def _find_requirements(self) -> Path:
+        """The folder of the model, once everything needed to load it is there."""
         folder = self._find_model()
         if importlib.util.find_spec("pyannote") is None:
             raise TibiusError(
                 "Falta instalar a separação de vozes. Rode "
                 "`uv sync --extra diarizacao` na pasta do projeto e tente de novo."
             )
+        return folder
+
+    def _load_pipeline(self):
+        folder = self._find_requirements()
         # it reports the length of each audio to its authors unless told not to
         os.environ["PYANNOTE_METRICS_ENABLED"] = "false"
         from pyannote.audio import Pipeline

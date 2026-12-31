@@ -6,8 +6,10 @@ import time
 import pytest
 from support import ToneDiarizer, ToneTranscriber, make_recording
 
+from tibius import pyannote_engine, voices
 from tibius.engines import Segment, Turn
 from tibius.errors import TibiusError
+from tibius.pyannote_engine import PyannoteDiarizer
 
 
 @pytest.fixture
@@ -339,3 +341,147 @@ def test_voices_told_apart_again_reach_the_note(make_core, record):
     body = body_of(make_core(diarizer=ToneDiarizer(unknown=(2000,))), recording)
 
     assert body[::2] == ["**Voz 1**", "**Voz desconhecida**"]
+
+
+@pytest.mark.parametrize(
+    ("part", "value"),
+    [
+        ("version", 99),
+        ("least_share", 0.7),
+        ("least_presence", 0.7),
+        ("least_presence_from_start", 0.7),
+        ("edge", 0.1),
+    ],
+)
+def test_another_rule_redoes_the_junction_but_not_the_engines(
+    make_core, record, monkeypatch, part, value
+):
+    recording, excerpt = record((31, 32, 1000)), {"start": "00:30", "end": "01:00"}
+    transcriber, diarizer = ToneTranscriber(), ToneDiarizer()
+    core = make_core(transcriber, diarizer)
+    job = core.prepare(recording, **excerpt)
+    core.run(job)
+    before = {path.stem: path.read_bytes() for path in job.folder.glob("*.json")}
+
+    monkeypatch.setitem(voices.RULE, part, value)
+    with pytest.raises(TibiusError, match="ainda não foi transcrito"):
+        core.publish(job)
+    core.run(job)
+
+    after = {path.stem: path.read_bytes() for path in job.folder.glob("*.json")}
+    changed = {stage for stage in after if after[stage] != before[stage]}
+    assert changed == {"junction", "assembly"}
+    assert transcriber.calls == len(diarizer.participants) == 1
+
+
+def test_another_rule_reaches_the_note(make_core, record, monkeypatch):
+    recording = record()
+    engines = ScriptedTranscriber(0, 5), ScriptedDiarizer((0, 3, "A"), (3, 5, "B"))
+    assert body_of(make_core(*engines), recording)[0] == "**Voz 1**"
+
+    monkeypatch.setitem(voices.RULE, "least_share", 0.7)
+
+    assert body_of(make_core(*engines), recording)[0] == "**Voz desconhecida**"
+
+
+def test_other_settings_of_the_engine_redo_only_the_voices(make_core, record):
+    recording = record((31, 32, 1000))
+    transcriber = ToneTranscriber()
+    before, after = ToneDiarizer(max_voices=7), ToneDiarizer(max_voices=8)
+
+    for diarizer in (before, before, after):
+        body_of(make_core(transcriber, diarizer), recording)
+
+    assert len(before.participants) == len(after.participants) == 1
+    assert transcriber.calls == 1
+
+
+def test_another_ceiling_of_voices_redoes_what_pyannote_did(
+    make_core, record, monkeypatch
+):
+    recording, calls = record((31, 32, 1000)), []
+
+    class RecordedPyannote(PyannoteDiarizer):
+        def check(self):
+            pass
+
+        def diarize(self, audio, participants):
+            calls.append(participants)
+            return [Turn(1, 2, "SPEAKER_00")]
+
+    core = make_core(diarizer=RecordedPyannote())
+    body_of(core, recording, participants=5)
+    body_of(core, recording, participants=5)
+    assert calls == [5]
+
+    monkeypatch.setattr(pyannote_engine, "_SPARE_VOICES", 3)
+    body_of(core, recording, participants=5)
+
+    assert calls == [5, 5]
+
+
+@pytest.mark.parametrize("failure", [TibiusError, RuntimeError, OSError])
+def test_what_stops_the_voices_is_told_before_any_work(make_core, record, failure):
+    """A long session takes hours to transcribe."""
+    transcriber = ToneTranscriber()
+    diarizer = ToneDiarizer(unavailable=failure("falta o token"))
+    core = make_core(transcriber, diarizer)
+    job = core.prepare(record((31, 32, 1000)), start="00:30", end="01:00")
+
+    with pytest.raises(TibiusError, match="falta o token"):
+        core.run(job)
+
+    assert transcriber.calls == 0
+    assert diarizer.participants == []
+    assert not job.audio.exists()
+
+
+def test_voices_already_told_apart_need_nothing_from_the_engine(make_core, record):
+    recording = record((31, 32, 1000))
+    body_of(make_core(), recording)
+
+    diarizer = ToneDiarizer(unavailable=TibiusError("falta o token"))
+    other = make_core(ToneTranscriber("modelo-b", says="outra versão"), diarizer)
+
+    assert body_of(other, recording) == ["**Voz 1**", "**00:00:31** outra versão 1"]
+
+
+@pytest.mark.parametrize("failure", [RuntimeError, OSError, KeyError])
+def test_an_unexpected_failure_in_the_voices_is_explained(make_core, record, failure):
+    recording = record((31, 32, 1000))
+    transcriber = ToneTranscriber()
+
+    with pytest.raises(TibiusError) as caught:
+        body_of(
+            make_core(transcriber, ToneDiarizer(failure=failure("tensor size"))),
+            recording,
+        )
+    body_of(make_core(transcriber), recording)
+
+    message = str(caught.value)
+    assert "A separação das vozes falhou" in message
+    assert "O que já foi transcrito fica guardado" in message
+    assert "tensor size" in message
+    assert transcriber.calls == 1
+
+
+@pytest.mark.parametrize("failure", [TibiusError, RuntimeError])
+def test_when_both_engines_fail_both_reasons_are_told(make_core, record, failure):
+    others = set(threading.enumerate())
+
+    class LateTranscriber(ToneTranscriber):
+        def transcribe(self, audio):
+            for thread in set(threading.enumerate()) - others:
+                thread.join(30)  # until the voices have failed
+            return super().transcribe(audio)
+
+    core = make_core(
+        LateTranscriber(failure=failure("modelo do texto")),
+        ToneDiarizer(failure=RuntimeError("modelo das vozes")),
+    )
+
+    with pytest.raises(TibiusError) as caught:
+        body_of(core, record((31, 32, 1000)))
+
+    assert "modelo do texto" in str(caught.value)
+    assert "modelo das vozes" in str(caught.value)

@@ -26,11 +26,10 @@ TOKEN = "token-de-teste"
 CODE = """
 import sys
 sys.modules["pyannote"] = None  # as where it was not installed
-from pathlib import Path
 from tibius.errors import TibiusError
 from tibius.pyannote_engine import PyannoteDiarizer
 try:
-    PyannoteDiarizer().diarize(Path("audio.wav"), None)
+    PyannoteDiarizer().check()
 except TibiusError as error:
     print(error)
 """

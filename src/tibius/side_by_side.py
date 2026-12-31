@@ -30,7 +30,8 @@ def run_side_by_side[T](
 
     The result is kept as soon as it is ready, so that an interruption later on does not
     lose it. If `main` fails or is interrupted, `other` is abandoned: this returns at
-    once, and nothing is kept from then on. If `other` fails, `main` still finishes.
+    once, and nothing is kept from then on. If `other` fails, `main` still finishes. If
+    both fail, both errors are raised in an ExceptionGroup, that of `main` first.
     """
     lock = threading.Lock()
     abandoned = False
@@ -50,9 +51,11 @@ def run_side_by_side[T](
         main()
         while thread.is_alive():
             thread.join(0.2)  # on Windows, Ctrl+C only gets through between waits
-    except BaseException:
+    except BaseException as error:
         with lock:
             abandoned = True
+        if isinstance(error, Exception) and isinstance(outcome.error, Exception):
+            raise ExceptionGroup("both failed", [error, outcome.error]) from None
         raise
     if outcome.error:
         raise outcome.error

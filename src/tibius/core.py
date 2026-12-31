@@ -2,8 +2,11 @@
 
 import hashlib
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from tibius import audio
 from tibius.checkpoints import Checkpoints, Origin
@@ -14,7 +17,7 @@ from tibius.note import note_name, render_note
 from tibius.publisher import Publisher
 from tibius.recording import Excerpt, Recording
 from tibius.side_by_side import run_side_by_side
-from tibius.voices import Speech, join_voices
+from tibius.voices import RULE, Speech, join_voices
 
 EXTRACTION = "extraction"
 TRANSCRIPTION = "transcription"
@@ -43,6 +46,21 @@ class Job:
     @property
     def checkpoints(self) -> Checkpoints:
         return Checkpoints(self.folder, self.recording, self.excerpt)
+
+
+@contextmanager
+def _explaining_voices() -> Iterator[None]:
+    """Engines fail in ways of their own; the user gets a message he can read."""
+    try:
+        yield
+    except TibiusError:
+        raise
+    except Exception as error:
+        raise TibiusError(
+            "A separação das vozes falhou. O que já foi transcrito fica guardado e será "
+            "aproveitado quando você rodar de novo. "
+            f"Detalhe: {type(error).__name__}: {error}"
+        ) from error
 
 
 class Core:
@@ -85,6 +103,9 @@ class Core:
         """Do the stages that are still missing, up to the text of the note."""
         self._publisher.check_work_folder(job.folder)
         job.folder.mkdir(parents=True, exist_ok=True)
+        if not job.checkpoints.load(DIARIZATION, self._diarization_origin(job)):
+            with _explaining_voices():
+                self._diarizer.check()
         self._extract(job)
         self._recognize(job)
         self._join(job)
@@ -115,14 +136,26 @@ class Core:
         diarization = {
             "engine": self._diarizer.name,
             "model": self._diarizer.model,
-            "participants": job.participants,
+            **self._diarization_settings(job),
         }
         return Origin(
             self._transcriber.name,
             self._transcriber.model,
             after,
-            settings={"diarization": diarization},
+            settings={"diarization": diarization, "voice_rule": dict(RULE)},
         )
+
+    def _diarization_origin(self, job: Job) -> Origin:
+        return Origin(
+            self._diarizer.name,
+            self._diarizer.model,
+            after=EXTRACTION,
+            settings=self._diarization_settings(job),
+        )
+
+    def _diarization_settings(self, job: Job) -> dict[str, Any]:
+        own = self._diarizer.settings(job.participants)
+        return {"participants": job.participants, **own}
 
     def _extract(self, job: Job) -> None:
         origin = Origin(audio.ENGINE)
@@ -135,15 +168,14 @@ class Core:
 
     def _recognize(self, job: Job) -> None:
         """Transcription and diarization: neither needs the other, so they overlap."""
-        origin = Origin(
-            self._diarizer.name,
-            self._diarizer.model,
-            after=EXTRACTION,
-            settings={"participants": job.participants},
-        )
+        origin = self._diarization_origin(job)
         if job.checkpoints.load(DIARIZATION, origin):
             self._transcribe(job)
             return
+
+        def diarize() -> list[Turn]:
+            with _explaining_voices():
+                return self._diarizer.diarize(job.audio, job.participants)
 
         def keep(turns: list[Turn]) -> None:
             offset = job.excerpt.start
@@ -151,11 +183,14 @@ class Core:
             output = {"turns": [asdict(turn) for turn in moved]}
             job.checkpoints.save(DIARIZATION, origin, output)
 
-        run_side_by_side(
-            lambda: self._transcribe(job),
-            lambda: self._diarizer.diarize(job.audio, job.participants),
-            keep,
-        )
+        try:
+            run_side_by_side(lambda: self._transcribe(job), diarize, keep)
+        except ExceptionGroup as both:
+            text, voices = both.exceptions
+            raise TibiusError(
+                "A transcrição e a separação das vozes falharam.\n"
+                f"Transcrição: {text}\nVozes: {voices}"
+            ) from both
 
     def _transcribe(self, job: Job) -> None:
         origin = self._origin(after=EXTRACTION)

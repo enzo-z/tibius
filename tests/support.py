@@ -2,6 +2,7 @@
 
 import wave
 from pathlib import Path
+from typing import Any
 
 import av
 import numpy as np
@@ -169,11 +170,22 @@ class ToneDiarizer:
         model: str = "vozes-a",
         failure: BaseException | None = None,
         unknown: tuple[int, ...] = (),
+        unavailable: BaseException | None = None,
+        max_voices: int = 9,
     ):
         self.model = model
         self.failure = failure
+        self.unavailable = unavailable
+        self.max_voices = max_voices
         self.unknown = unknown
         self.participants: list[int | None] = []  # what each call was told
+
+    def settings(self, participants: int | None) -> dict[str, Any]:
+        return {"max_voices": self.max_voices}
+
+    def check(self) -> None:
+        if self.unavailable:
+            raise self.unavailable
 
     def diarize(self, audio: Path, participants: int | None) -> list[Turn]:
         self.participants.append(participants)

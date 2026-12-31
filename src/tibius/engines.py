@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,20 @@ class Diarizer(Protocol):
 
     name: str
     model: str
+
+    def settings(self, participants: int | None) -> dict[str, Any]:
+        """Whatever else changes the turns, to be recorded with them as JSON.
+
+        Voices told apart with other settings are told apart again.
+        """
+        ...
+
+    def check(self) -> None:
+        """Raise a TibiusError if something the user has to provide is missing.
+
+        It is called before any long work, so it may download the model but not load it.
+        """
+        ...
 
     def diarize(self, audio: Path, participants: int | None) -> list[Turn]:
         """Tell who speaks when in a mono 16 kHz 16-bit WAV, one voice at a time.
