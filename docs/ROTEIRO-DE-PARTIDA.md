@@ -16,7 +16,7 @@ winget install GitHub.cli
 gh auth login
 ```
 
-O Git for Windows traz o Git Bash, que é o shell onde os hooks rodam. O motor de transcrição é compilado nesta máquina: com o Visual Studio Build Tools 2022 (C++ e CMake) instalado, rode `scripts/build_whisper_cpp.sh` uma vez no Git Bash. Ele não precisa do Vulkan SDK.
+O Git for Windows traz o Git Bash, que é o shell onde os hooks rodam. O motor de transcrição é compilado nesta máquina: com o Visual Studio Build Tools 2022 (C++ e CMake) instalado, rode `scripts/build_whisper_cpp.sh` uma vez no Git Bash. Ele não precisa do Vulkan SDK. O motor fica em `trabalho/ferramentas/whisper.cpp`; para usar outra pasta, ou numa worktree, onde `trabalho/` não existe, indique-a na variável de ambiente `TIBIUS_WHISPER_CPP`.
 
 ## 2. Preparar a pasta (já feito)
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Monta o motor de transcrição (whisper.cpp com Vulkan e o modelo large-v3) em
-# trabalho/ferramentas/, sem instalar nada no sistema. Rode no Git Bash, uma vez.
-# Precisa de: Visual Studio Build Tools 2022 com C++ e CMake, Python, git e o driver
-# da placa de vídeo. Baixa cerca de 3,5 GB.
+# Builds the speech engine (whisper.cpp with Vulkan and the large-v3 model) in
+# trabalho/ferramentas/, without installing anything on the system. Run once, in Git Bash.
+# Needs: Visual Studio Build Tools 2022 with C++ and CMake, Python, git and the driver of
+# the graphics card. Downloads about 3.5 GB.
 #
-#   scripts/build_whisper_cpp.sh [pasta]
+#   scripts/build_whisper_cpp.sh [folder]
 set -euo pipefail
 
 WHISPER=v1.9.6
@@ -21,7 +21,7 @@ cd "$root"
 root=$(pwd -W)
 mkdir -p fontes vulkan/include whisper.cpp
 
-# cmd e as ferramentas da Microsoft usam barras que o Git Bash trocaria por caminhos
+# cmd and Microsoft's tools take options with slashes that Git Bash would turn into paths
 export MSYS2_ARG_CONV_EXCL='*'
 printf '@echo off\r\ncall "%s\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul\r\nset "PATH=%s;%s;%%PATH%%"\r\n%%*\r\n' \
   "$BUILD_TOOLS" \
@@ -29,7 +29,7 @@ printf '@echo off\r\ncall "%s\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul\r\nset "
   "$BUILD_TOOLS\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\Ninja" > env.cmd
 vs() { cmd /c "${root//\//\\}\\env.cmd" "$@"; }
 
-fetch() { # repositório, tag, pasta
+fetch() { # repository, tag, folder
   [ -d "fontes/$3" ] || git -c advice.detachedHead=false clone -q --depth 1 -b "$2" \
     "https://github.com/$1" "fontes/$3"
 }
@@ -45,7 +45,7 @@ vs cmake -S fontes/shaderc -B build/shaderc -G Ninja -DCMAKE_BUILD_TYPE=Release 
   -DSHADERC_SKIP_COPYRIGHT_CHECK=ON > build-shaderc.log
 vs cmake --build build/shaderc --target glslc_exe >> build-shaderc.log
 
-# a biblioteca de importação sai da vulkan-1.dll que o driver já instalou
+# the import library is made from the vulkan-1.dll that the driver already installed
 {
   echo "LIBRARY vulkan-1.dll"
   echo EXPORTS
@@ -68,7 +68,7 @@ vs cmake --build build/whisper \
 bin=build/whisper/bin
 cp $bin/*.dll $bin/whisper-cli.exe $bin/whisper-vad-speech-segments.exe whisper.cpp/
 
-download() { # repositório, arquivo, SHA-256
+download() { # repository, file, SHA-256
   local target="whisper.cpp/$2"
   [ -f "$target" ] || {
     curl -fL --retry 5 -C - -o "$target.partial" \
@@ -80,7 +80,7 @@ download() { # repositório, arquivo, SHA-256
 download ggml-org/whisper-vad ggml-silero-v6.2.0.bin $VAD_SHA
 download ggerganov/whisper.cpp ggml-large-v3.bin $MODEL_SHA
 
-# em 8 bits o modelo cabe na placa junto com a área de trabalho do Windows
+# in 8 bits the model fits on the card together with the Windows desktop
 $bin/whisper-quantize whisper.cpp/ggml-large-v3.bin \
   whisper.cpp/ggml-large-v3-q8_0.bin q8_0 > quantize.log
 echo "Pronto: $root/whisper.cpp"
