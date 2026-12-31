@@ -13,10 +13,11 @@ RULE = {
     "least_share": 0.6,
     # of the whole speech, the part in which that voice has to be there...
     "least_presence": 0.5,
-    # ...or, if it starts together with the speech, as when a pause follows it
-    "least_presence_from_start": 0.2,
-    # seconds by which engines may misplace the edges of a speech
-    "edge": 0.3,
+    # ...or, if it speaks only within the speech and starts or ends together with it, as
+    # when the speech was given with the pause before or after it
+    "least_presence_within": 0.2,
+    # seconds by which engines may disagree on the edges of a speech
+    "edge": 0.5,
 }
 _ROUNDING = 1e-6  # seconds
 
@@ -63,13 +64,15 @@ def _voice_of(segment: Segment, turns: list[Turn]) -> str | None:
     voice, longest = max(presence.items(), key=lambda item: item[1])
     # A turn that comes from before the speech or goes on after it may be of somebody
     # else, touching a speech whose own voice was not recognized.
-    from_start = any(
+    edge = RULE["edge"] + _ROUNDING
+    within = any(
         turn.voice == voice
-        and abs(turn.start - start) <= RULE["edge"] + _ROUNDING
-        and turn.end <= end + RULE["edge"] + _ROUNDING
+        and turn.start >= start - edge
+        and turn.end <= end + edge
+        and (turn.start <= start + edge or turn.end >= end - edge)
         for turn in turns
     )
-    needed = RULE["least_presence_from_start" if from_start else "least_presence"]
+    needed = RULE["least_presence_within" if within else "least_presence"]
     present = longest >= needed * (end - start) - _ROUNDING
     stands_out = longest >= RULE["least_share"] * sum(presence.values()) - _ROUNDING
     return voice if present and stands_out else None

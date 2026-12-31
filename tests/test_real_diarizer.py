@@ -4,12 +4,16 @@ import pickle
 import socket
 import subprocess
 import time
+from itertools import groupby
 
 import pytest
 
 from tibius.audio import extract_excerpt
+from tibius.engines import Segment
+from tibius.faster_whisper_engine import FasterWhisperTranscriber
 from tibius.pyannote_engine import PyannoteDiarizer
 from tibius.recording import Excerpt
+from tibius.voices import join_voices
 
 pytestmark = pytest.mark.gpu
 
@@ -91,3 +95,14 @@ def test_nothing_is_sent_out_of_the_machine(conversation, monkeypatch):
     time.sleep(2)  # the report would be sent from another thread, a little later
 
     assert contacted == []
+
+
+def test_speeches_of_one_person_alone_are_not_left_without_a_voice(conversation):
+    """Both engines are real, and they place the edges of a speech differently."""
+    segments = FasterWhisperTranscriber("tiny").transcribe(conversation)
+    turns = PyannoteDiarizer().diarize(conversation, 2)
+
+    for shift in (-0.3, 0, 0.3):
+        moved = [Segment(s.start + shift, s.end + shift, s.text) for s in segments]
+        voices = [speech.voice for speech in join_voices(moved, turns)]
+        assert [voice for voice, _ in groupby(voices)] == [1, 2, 1, 2]

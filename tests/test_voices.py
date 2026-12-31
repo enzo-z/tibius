@@ -92,6 +92,7 @@ class ScriptedTranscriber(ToneTranscriber):
         pytest.param((0, 5), [(0, 5, "A")], "Voz 1", id="one voice, all along"),
         pytest.param((5, 10), [(0, 60, "A")], "Voz 1", id="part of a long turn"),
         pytest.param((0, 5), [(0, 1, "A")], "Voz 1", id="followed by a pause"),
+        pytest.param((0, 5), [(4, 5, "A")], "Voz 1", id="preceded by a pause"),
         pytest.param(
             (0, 5), [(0, 3, "A"), (3, 5, "B")], "Voz 1", id="three fifths of one"
         ),
@@ -106,7 +107,14 @@ class ScriptedTranscriber(ToneTranscriber):
             (5, 7), [(0, 5.3, "B"), (5.3, 9, "A")], "Voz 1", id="edge of a neighbor"
         ),
         pytest.param((5, 5.6), [(5.3, 5.9, "A")], "Voz 1", id="short and shifted"),
-        pytest.param((5, 9), [(5.3, 6.5, "A")], "Voz 1", id="shifted, then a pause"),
+        pytest.param((5, 9), [(5.4, 6.5, "A")], "Voz 1", id="shifted, then a pause"),
+        pytest.param((5, 9), [(8, 9.4, "A")], "Voz 1", id="a pause, then shifted"),
+        pytest.param(
+            (0, 5), [(4, 6, "A")], "Voz desconhecida", id="brief neighbor at the end"
+        ),
+        pytest.param(
+            (5, 10), [(4, 6, "A")], "Voz desconhecida", id="brief neighbor at the start"
+        ),
         pytest.param(
             (0, 5), [(4, 9, "A")], "Voz desconhecida", id="neighbor begins at the end"
         ),
@@ -349,7 +357,7 @@ def test_voices_told_apart_again_reach_the_note(make_core, record):
         ("version", 99),
         ("least_share", 0.7),
         ("least_presence", 0.7),
-        ("least_presence_from_start", 0.7),
+        ("least_presence_within", 0.7),
         ("edge", 0.1),
     ],
 )
