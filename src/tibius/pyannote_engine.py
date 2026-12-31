@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 import warnings
 import wave
 from pathlib import Path
@@ -26,6 +27,15 @@ _RUN_AGAIN = (
 # One more voice than people: whoever was left out of the count is not mixed with
 # somebody else. Two voices of one person can be joined later; one of two cannot be split.
 _SPARE_VOICES = 1
+# All that the pipeline reads. The library that downloads does not notice, in the cache,
+# that one of them is missing.
+_MODEL_FILES = (
+    "config.yaml",
+    "embedding/pytorch_model.bin",
+    "plda/plda.npz",
+    "plda/xvec_transform.npz",
+    "segmentation/pytorch_model.bin",
+)
 
 
 class PyannoteDiarizer:
@@ -73,36 +83,61 @@ class PyannoteDiarizer:
         pipeline.embedding_batch_size = 1
         return pipeline
 
-    def _find_model(self) -> str:
-        """The folder of the model, downloaded only if it is not in the cache."""
-        from huggingface_hub import snapshot_download
+    def _find_model(self) -> Path:
+        """The folder of the model, downloading only what is not in the cache."""
+        from huggingface_hub import try_to_load_from_cache
 
-        try:
-            return snapshot_download(self.model, local_files_only=True)
-        except (OSError, ValueError):
-            pass  # not downloaded yet, or only in part
-        token = os.environ.get("HF_TOKEN")
+        config = try_to_load_from_cache(self.model, "config.yaml")
+        if isinstance(config, str):
+            folder = Path(config).parent
+            if all((folder / name).is_file() for name in _MODEL_FILES):
+                return folder
+        return self._download(self._read_token())
+
+    def _read_token(self) -> str:
+        """The token, checked so that no library complains of it by showing it."""
+        token = os.environ.get("HF_TOKEN", "").strip()
         if not token:
             raise TibiusError(self._explain("Falta o token do Hugging Face"))
+        if not re.fullmatch(r"[\w.-]+", token, re.ASCII):
+            raise TibiusError(
+                self._explain("O valor em HF_TOKEN não tem a forma de um token")
+            )
+        return token
+
+    def _download(self, token: str) -> Path:
+        from huggingface_hub import hf_hub_download, model_info
+
         try:
-            return snapshot_download(self.model, token=token)
+            # without a connection this fails at once, and the downloads keep trying
+            model_info(self.model, token=token, timeout=10)
+            first, *others = _MODEL_FILES
+            folder = Path(hf_hub_download(self.model, first, token=token)).parent
+            for name in others:
+                # all of the same version, whose name is that of the folder
+                hf_hub_download(self.model, name, revision=folder.name, token=token)
+            return folder
         except Exception as error:
-            status = getattr(getattr(error, "response", None), "status_code", None)
-            if status == 401:
-                reason = "O Hugging Face não reconheceu o token em HF_TOKEN"
-            elif status == 403:
-                reason = (
-                    "A conta do token em HF_TOKEN ainda não tem acesso ao modelo, porque "
-                    "os termos não foram aceitos ou porque o token não permite ler "
-                    "modelos com termos"
-                )
-            else:
-                raise TibiusError(
-                    "Não foi possível baixar o modelo que separa as vozes. Confira a "
-                    "conexão com a internet e o espaço em disco e tente de novo. "
-                    f"Detalhe: {error}"
-                ) from error
-            raise TibiusError(self._explain(reason)) from error
+            cause = error.__cause__ or error  # the library wraps some answers
+            status = getattr(getattr(cause, "response", None), "status_code", None)
+            detail = str(cause).replace(token, "***")
+        # out of the handler, so that the original error, which may have the token, does
+        # not go along with this one
+        if status == 401:
+            reason = "O Hugging Face não reconheceu o token em HF_TOKEN"
+        elif status == 403:
+            reason = (
+                "A conta do token em HF_TOKEN ainda não tem acesso ao modelo, porque "
+                "os termos não foram aceitos ou porque o token não permite ler "
+                "modelos com termos"
+            )
+        else:
+            raise TibiusError(
+                "Não foi possível baixar o modelo que separa as vozes. Confira a "
+                "conexão com a internet e o espaço em disco e tente de novo. "
+                f"Detalhe: {detail}"
+            )
+        raise TibiusError(self._explain(reason))
 
     def _explain(self, reason: str) -> str:
         page = f"{_PAGE}/{self.model}"
