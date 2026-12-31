@@ -1,5 +1,6 @@
 """Speech recognition with faster-whisper on the CPU, for when the GPU cannot be used."""
 
+import os
 import wave
 from pathlib import Path
 
@@ -61,6 +62,8 @@ class FasterWhisperTranscriber:
                 self.model,
                 device="cpu",
                 compute_type="int8",
+                # by default it uses only four; more than this brings nothing
+                cpu_threads=(os.cpu_count() or 8) * 3 // 4,
                 local_files_only=local_only,
             )
 
