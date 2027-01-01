@@ -81,7 +81,7 @@ def test_the_command_lists_the_divergences_with_their_sources(
     assert main(arguments(recording, vault, tmp_path), config) == 0
     assert "Divergências" not in capsys.readouterr().out
 
-    for title in ("Siif Duthar", "Belkiam"):
+    for title in ("Siif Duthar", "Belkiar"):
         (vault / "Characters" / f"{title}.md").write_text("", encoding="utf-8")
     assert main(arguments(recording, vault, tmp_path), config) == 0
 
@@ -93,9 +93,30 @@ def test_the_command_lists_the_divergences_with_their_sources(
         '(enzo, transcriber/dicionarios_campanha). Vale "Siff Duthar".'
     ) in lines
     assert (
-        '"Belkiam" (vault/Characters/Belkiam.md) e "Belkian" '
+        '"Belkiar" (vault/Characters/Belkiar.md) e "Belkian" '
         "(transcriber/dicionarios_campanha). Cada nome fica como foi dito."
     ) in lines
+
+
+def test_the_divergences_are_the_ones_of_the_lexicon_that_was_used(
+    config, recording, vault, tmp_path, capsys, monkeypatch
+):
+    """The notes may change, or go away, while the transcription is being made."""
+    (vault / "Characters" / "Belkiar.md").write_text("", encoding="utf-8")
+
+    class LosesLore(ScriptedTranscriber):
+        def transcribe(self, audio):
+            (vault / "Characters" / "Belkiar.md").unlink()
+            (vault / "Lore").rename(vault / "Mundo")
+            return super().transcribe(audio)
+
+    monkeypatch.setattr(
+        cli, "build_transcriber", lambda engine, model: LosesLore("o Belkian saiu")
+    )
+
+    assert main(arguments(recording, vault, tmp_path), config) == 0
+
+    assert '"Belkiar" (vault/Characters/Belkiar.md)' in capsys.readouterr().out
 
 
 def test_the_number_of_participants_can_be_told(

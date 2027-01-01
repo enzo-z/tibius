@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
             options.gravacao, options.inicio, options.fim, options.participantes
         )
         print("Transcrevendo o trecho. Isso pode demorar.", flush=True)
-        core.run(job)
+        lexicon = core.run(job)
         report = core.correction_report(job)
         print(
             f"Termos corrigidos: {len(report.replacements)}. "
@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
             f"Relatório em {job.folder / f'{CORRECTION}.json'}"
         )
         print(f"Nota publicada em {core.publish(job)}")
-        _print_divergences(core.read_lexicon().divergences)
+        _print_divergences(lexicon.divergences)
     except TibiusError as error:
         print(error, file=sys.stderr)
         return 1

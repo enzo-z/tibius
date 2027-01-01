@@ -124,9 +124,12 @@ class Core:
         folder = self._work_dir / f"{source.path.stem[:40]}-{suffix}"
         return Job(source, excerpt, folder, participants)
 
-    def run(self, job: Job, on_stage: Callable[[str], None] = lambda _: None) -> None:
+    def run(
+        self, job: Job, on_stage: Callable[[str], None] = lambda _: None
+    ) -> Lexicon:
         """Do the stages that are still missing, up to the text of the note.
 
+        Returns the lexicon that was used, as the notes of the vault were at the start.
         `on_stage` is told each stage that is about to be done, not the ones reused.
         """
         self._publisher.check_work_folder(job.folder)
@@ -140,6 +143,7 @@ class Core:
         self._join(job, on_stage)
         self._correct(job, lexicon, on_stage)
         self._assemble(job, on_stage)
+        return lexicon
 
     def publish(self, job: Job) -> Path:
         """Write the note of a finished job to the vault and return its path."""
