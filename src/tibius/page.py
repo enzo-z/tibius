@@ -277,9 +277,10 @@ def _add_item(page: Page, content: _Content) -> dict[str, Any]:
     session = Session(
         parse_session_number(content.get("session", str)),
         *(
-            tuple(clean_name(name) for name in content.texts(group))
-            for group in ("present", "absent", "guests")
+            tuple(name if name in kept else clean_name(name) for name in names)
+            for names in map(content.texts, ("present", "absent", "guests"))
         ),
+    kept = page.participants.names  # maybe from before the present rules for names
     )
     use_claude = content.get("use_claude", bool)
     jobs = [

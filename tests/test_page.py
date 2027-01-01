@@ -390,6 +390,10 @@ def test_bad_timing_tells_which_recording_it_is_about(
 @pytest.mark.parametrize(
     ("start", "end", "side"),
     [
+        ({"guests": ["Ana\u200b"]}, "mais de uma vez"),
+        ({"guests": ["\u3164"]}, "nome da pessoa"),
+        ({"present": ["Ana", " "]}, "nome da pessoa"),
+        ({"absent": ["Beto\0"]}, "não aparecem na tela"),
         ("meia hora", "", "start"),
         ("00:10", "99", "end"),
         ("00:45", "00:30", "end"),
@@ -463,6 +467,25 @@ def test_a_reading_that_does_not_end_is_given_up_from_the_page(
 
 
 def test_a_name_that_no_text_can_hold_does_not_take_the_choice_down(
+def test_a_participant_kept_before_the_rules_for_names_can_still_be_present(
+    open_page, make_session, tmp_path
+):
+    old = ["Ana\u200b", "?" * 90]
+    file = tmp_path / "trabalho" / "participants.json"
+    file.parent.mkdir()
+    file.write_text(
+        json.dumps({"format_version": 1, "participants": old}), encoding="utf-8"
+    )
+    browser = open_page()
+    browser.do("/api/pause")
+    assert browser.state["participants"] == old
+
+    recording = make_session("Session-37.mp4")
+    browser.do("/api/items", **request_for(recording, present=old[:1], absent=old[1:]))
+
+    assert (browser.item["present"], browser.item["absent"]) == (old[:1], old[1:])
+
+
     open_page, window, make_session
 ):
     browser = open_page()

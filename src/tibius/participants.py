@@ -6,7 +6,7 @@ from pathlib import Path
 
 from tibius.errors import TibiusError
 from tibius.files import write_whole
-from tibius.session import clean_name
+from tibius.session import clean_name, plain_name
 
 FORMAT_VERSION = 1
 
@@ -26,7 +26,8 @@ class Participants:
     def add(self, name: str) -> None:
         name = clean_name(name)
         with self._changing:
-            if name.casefold() in (known.casefold() for known in self._names):
+            known = (plain_name(one).casefold() for one in self._names)
+            if name.casefold() in known:
                 raise TibiusError(f'"{name}" já está entre os participantes habituais.')
             self._write((*self._names, name))
 

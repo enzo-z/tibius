@@ -17,13 +17,23 @@ _DATES = (
     re.compile(rf"(?<![0-9]){_DAY}([-._]){_MONTH}\1[0-9]{{2}}(?![0-9])"),
 )
 
-
 _LONGEST_NAME = 80
+# What Unicode says to show as nothing (Default_Ignorable_Code_Point, which Python does
+# not tell), and the blank of braille.
+_INVISIBLE = re.compile(
+    "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f"
+    "\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8"
+    "\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]"
+)
 
 
 @dataclass(frozen=True)
 class Session:
-    """Who was there is told by name: `present` and `absent` are usual participants."""
+    """Who was there is told by name: `present` and `absent` are usual participants.
+
+    The names are not checked here, or a stricter rule would refuse what is already kept:
+    `clean_name` is for those that the user gives.
+    """
 
     number: int
     present: tuple[str, ...]
@@ -37,9 +47,9 @@ class Session:
             raise TibiusError("Diga quem estava na sessão: marque ao menos uma pessoa.")
         known: set[str] = set()
         for name in (*self.present, *self.absent, *self.guests):
-            if clean_name(name).casefold() in known:
+            if name.casefold() in known:
                 raise TibiusError(f'"{name}" aparece mais de uma vez na presença.')
-            known.add(clean_name(name).casefold())
+            known.add(name.casefold())
 
     @property
     def participants(self) -> int:
@@ -70,9 +80,15 @@ def parse_session_number(text: str) -> int:
     return int(text)
 
 
+def plain_name(name: str) -> str:
+    """The same for all the names that look the same, except for capital letters."""
+    visible = unicodedata.normalize("NFC", _INVISIBLE.sub("", name))
+    return " ".join(visible.split())
+
+
 def clean_name(name: str) -> str:
-    """The name of a person without spare spaces, refused if it could not be read."""
-    cleaned = " ".join(name.split())
+    """The name of a person as it looks, refused if it could not be read."""
+    cleaned = plain_name(name)
     if not any(character.isalnum() for character in cleaned):
         raise TibiusError("Escreva o nome da pessoa, com ao menos uma letra.")
     if any(unicodedata.category(character) in ("Cc", "Cs") for character in cleaned):

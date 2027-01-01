@@ -520,6 +520,20 @@ def test_a_queue_file_with_nothing_wrong_is_accepted(open_queue, tmp_path):
         broken_queue(id=None),
         broken_queue(error=5),
         broken_queue(stage="transcription", current=1),  # there is no second recording
+@pytest.mark.parametrize("name", ["Ana\u200b", "\u3164", "Ana\0", "...", "A" * 200])
+def test_a_name_kept_before_the_rules_for_names_does_not_lose_the_queue(
+    open_queue, tmp_path, name
+):
+    session = {"number": 37, "present": ["Ana", name], "absent": [], "guests": []}
+    file = tmp_path / "trabalho" / "queue.json"
+    file.parent.mkdir()
+    file.write_text(broken_queue(session=session), encoding="utf-8")
+
+    _, queue = open_queue()
+
+    assert queue.items[0].session.present == ("Ana", name)
+
+
         broken_queue(part={"excerpt": {"start": "0", "end": "9"}}),
         broken_queue(part={"participants": "6"}),
         broken_queue(part={"participants": 0}),

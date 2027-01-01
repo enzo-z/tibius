@@ -84,7 +84,6 @@ def test_the_guests_count_as_participants_and_the_absent_do_not():
         ({"present": (), "absent": ("Ana",)}, "quem estava"),
         ({"present": ("Ana",), "guests": ("ana",)}, "mais de uma vez"),
         ({"present": ("Ana",), "absent": ("Ana",)}, "mais de uma vez"),
-        ({"present": ("Ana", " ")}, "nome"),
     ],
 )
 def test_an_attendance_that_makes_no_sense_is_refused(people, message):
@@ -99,6 +98,10 @@ def test_an_attendance_that_makes_no_sense_is_refused(people, message):
         "Ana\x1b[31m",
         "\ud800",
         "\u200b\u200d",  # takes no space on the screen
+        "\u3164",  # letters that are blank, as the next ones
+        "\u115f\u1160",
+        "\uffa0",
+        "\u2800",
         "...",
         "A" * 81,
     ],
@@ -108,8 +111,6 @@ def test_a_name_that_cannot_be_shown_is_refused_and_not_kept(tmp_path, name):
 
     with pytest.raises(TibiusError, match="nome"):
         participants.add(name)
-    with pytest.raises(TibiusError, match="nome"):
-        Session(37, present=("Beto",), guests=(name,))
 
     assert participants.names == ()
 
@@ -123,6 +124,42 @@ def test_an_unusual_name_is_accepted_whole(tmp_path, name):
     participants.add(name)
 
     assert Participants(tmp_path).names == (name,)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Jos\u00e9\u200b",
+        "\ufeffJos\u00e9",
+        "Jo\u00ads\u00e9",
+        "\u3164 Jos\u00e9",
+        "Jos\u00e9\u2800",
+        "Jos\u00e9\ufe0f",
+        "Jose\u0301",  # the accent as a character of its own
+    ],
+)
+def test_names_that_look_the_same_are_the_same(tmp_path, name):
+    participants = Participants(tmp_path)
+
+    participants.add(name)
+
+    assert participants.names == ("Jos\u00e9",)
+    with pytest.raises(TibiusError, match="já está"):
+        participants.add("jos\u00e9")
+
+
+def test_a_name_kept_before_with_what_does_not_show_is_still_known(tmp_path):
+    (tmp_path / "participants.json").write_text(
+        json.dumps({"format_version": 1, "participants": ["Ana\u200b"]}),
+        encoding="utf-8",
+    )
+    participants = Participants(tmp_path)
+
+    with pytest.raises(TibiusError, match="já está"):
+        participants.add("Ana")
+    participants.remove("Ana\u200b")
+
+    assert participants.names == ()
 
 
 def test_the_usual_participants_are_kept_in_the_work_folder(tmp_path):
