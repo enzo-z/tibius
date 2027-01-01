@@ -23,7 +23,7 @@ from tibius.worker import Worker, unexpected
 
 _logger = logging.getLogger(__name__)
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 1 did not keep the number of participants
 
 WAITING = "waiting"
 RUNNING = "running"
@@ -367,18 +367,7 @@ class Queue:
             ) from error
 
     def _from_json(self, data: dict[str, Any]) -> Item:
-        jobs = tuple(
-            self._core.job_for(
-                Recording(
-                    **part["recording"] | {"path": Path(part["recording"]["path"])}
-                ),
-                Excerpt(
-                    _typed(part["excerpt"]["start"], int),
-                    _typed(part["excerpt"]["end"], int),
-                ),
-            )
-            for part in data["recordings"]
-        )
+        jobs = tuple(self._job_from_json(part) for part in data["recordings"])
         state, current = data["state"], _typed(data["current"], int, NoneType)
         if state not in _STATES:
             raise ValueError(state)
@@ -391,6 +380,19 @@ class Queue:
             _typed(data["stage"], str, NoneType),
             current,
             None if state == RUNNING else _typed(data["error"], str, NoneType),
+        )
+
+    def _job_from_json(self, data: dict[str, Any]) -> Job:
+        participants = _typed(data["participants"], int, NoneType)
+        if participants is not None and participants < 1:
+            raise ValueError(participants)
+        return self._core.job_for(
+            Recording(**data["recording"] | {"path": Path(data["recording"]["path"])}),
+            Excerpt(
+                _typed(data["excerpt"]["start"], int),
+                _typed(data["excerpt"]["end"], int),
+            ),
+            participants,
         )
 
 
@@ -411,6 +413,7 @@ def _to_json(item: Item) -> dict[str, Any]:
             {
                 "recording": asdict(job.recording) | {"path": str(job.recording.path)},
                 "excerpt": asdict(job.excerpt),
+                "participants": job.participants,
             }
             for job in item.jobs
         ],
