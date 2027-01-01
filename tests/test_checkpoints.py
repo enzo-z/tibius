@@ -43,6 +43,7 @@ def test_every_stage_records_what_produced_it(make_core, recording):
         "transcription": ("motor-de-teste", "modelo-a"),
         "diarization": ("diarizador-de-teste", "vozes-a"),
         "junction": ("motor-de-teste", "modelo-a"),
+        "correction": ("lexicon", None),
         "assembly": ("motor-de-teste", "modelo-a"),
         "publication": ("motor-de-teste", "modelo-a"),
     }
@@ -117,6 +118,7 @@ def test_interrupted_transcription_resumes_from_the_extracted_audio(
         ("transcription.json", 2),
         ("diarization.json", 1),
         ("junction.json", 1),
+        ("correction.json", 1),
         ("assembly.json", 1),
         ("Session-37_p1_00h00m30s-00h00m45s-Transcricao.md", 1),
         ("publication.json", 1),
@@ -152,6 +154,7 @@ def test_a_write_cut_short_does_not_count_as_done(
         "transcription.json",
         "diarization.json",
         "junction.json",
+        "correction.json",
         "assembly.json",
     ],
 )

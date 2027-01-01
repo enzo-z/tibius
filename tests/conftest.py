@@ -29,12 +29,13 @@ def real_vault(tmp_path):
 
 @pytest.fixture
 def make_core(tmp_path, vault, real_vault):
-    def build(transcriber=None, diarizer=None):
+    def build(transcriber=None, diarizer=None, **options):
         return Core(
             work_dir=tmp_path / "trabalho",
             publisher=Publisher(vault, forbidden_vault=real_vault),
             transcriber=transcriber or ToneTranscriber(),
             diarizer=diarizer or ToneDiarizer(),
+            **options,
         )
 
     return build

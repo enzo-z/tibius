@@ -173,6 +173,24 @@ class ToneTranscriber:
         ]
 
 
+class ScriptedTranscriber:
+    """Stands in for the speech engine: always hears these lines, one per second."""
+
+    name = "motor-de-roteiro"
+    model = "roteiro"
+
+    def __init__(self, *lines: str):
+        self.lines = lines
+        self.calls = 0
+
+    def transcribe(self, audio: Path) -> list[Segment]:
+        self.calls += 1
+        return [
+            Segment(float(second), second + 0.9, line)
+            for second, line in enumerate(self.lines)
+        ]
+
+
 class ToneDiarizer:
     """Stands in for the diarization engine: tones of the same pitch are the same voice.
 

@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from tibius.core import Core
+from tibius.core import CORRECTION, Core
 from tibius.engines import Transcriber
 from tibius.errors import TibiusError
 from tibius.faster_whisper_engine import FasterWhisperTranscriber
@@ -36,6 +36,12 @@ def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
         )
         print("Transcrevendo o trecho. Isso pode demorar.", flush=True)
         core.run(job)
+        report = core.correction_report(job)
+        print(
+            f"Termos corrigidos: {len(report.replacements)}. "
+            f"Em dúvida: {len(report.doubts)}. "
+            f"Relatório em {job.folder / f'{CORRECTION}.json'}"
+        )
         print(f"Nota publicada em {core.publish(job)}")
     except TibiusError as error:
         print(error, file=sys.stderr)

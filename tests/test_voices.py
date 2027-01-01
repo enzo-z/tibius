@@ -62,6 +62,24 @@ def test_speech_that_was_lost_is_marked_under_its_voice(make_core, record):
     ]
 
 
+def test_correcting_the_terms_keeps_the_voice_of_each_speech(make_core, record):
+    recording = record((31, 32, 2000), (33, 34, 1000), (35, 36, 2000), (37, 38, 3000))
+    core = make_core(
+        ToneTranscriber(says="Belkin", inaudible=(2,)), ToneDiarizer(unknown=(3000,))
+    )
+
+    assert body_of(core, recording) == [
+        "**Voz 1**",
+        "**00:00:31** Belkian 1",
+        "**Voz 2**",
+        "**00:00:33** _[inaudível até 00:00:34]_",
+        "**Voz 1**",
+        "**00:00:35** Belkian 3",
+        "**Voz desconhecida**",
+        "**00:00:37** Belkian 4",
+    ]
+
+
 def test_a_speech_whose_voice_cannot_be_told_is_marked_as_unknown(make_core, record):
     recording = record((31, 32, 1000), (33, 34, 2000), (35, 36, 3000))
 
@@ -272,12 +290,13 @@ def test_each_stage_is_told_when_it_is_what_is_left_to_do(make_core, record):
         "transcription",
         "diarization",
         "junction",
+        "correction",
         "assembly",
     ]
 
     stages.clear()
     core.run(core.prepare(recording, participants=5), on_stage=stages.append)
-    assert stages == ["diarization", "junction", "assembly"]
+    assert stages == ["diarization", "junction", "correction", "assembly"]
 
     stages.clear()
     core.run(core.prepare(recording, participants=5), on_stage=stages.append)
@@ -374,7 +393,7 @@ def test_voices_told_apart_in_another_way_are_not_published(
     core.run(core.prepare(recording, **excerpt, participants=5))
 
     other = make_core(diarizer=ToneDiarizer(model))
-    with pytest.raises(TibiusError, match="ainda não foi transcrito"):
+    with pytest.raises(TibiusError, match="desatualizada"):
         other.publish(other.prepare(recording, **excerpt, participants=participants))
 
 
@@ -412,13 +431,13 @@ def test_another_rule_redoes_the_junction_but_not_the_engines(
     before = {path.stem: path.read_bytes() for path in job.folder.glob("*.json")}
 
     monkeypatch.setitem(voices.RULE, part, value)
-    with pytest.raises(TibiusError, match="ainda não foi transcrito"):
+    with pytest.raises(TibiusError, match="desatualizada"):
         core.publish(job)
     core.run(job)
 
     after = {path.stem: path.read_bytes() for path in job.folder.glob("*.json")}
     changed = {stage for stage in after if after[stage] != before[stage]}
-    assert changed == {"junction", "assembly"}
+    assert changed == {"junction", "correction", "assembly"}
     assert transcriber.calls == len(diarizer.participants) == 1
 
 
