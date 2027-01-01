@@ -145,7 +145,7 @@ def test_a_transcription_by_another_model_is_not_published_as_this_one(
     core = make_core(ToneTranscriber("modelo-b"))
     job = core.prepare(recording, start="00:00:30", end="00:00:45")
 
-    with pytest.raises(TibiusError, match="ainda não foi transcrito"):
+    with pytest.raises(TibiusError, match="desatualizada"):
         core.publish(job)
 
 

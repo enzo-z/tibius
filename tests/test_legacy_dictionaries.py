@@ -128,5 +128,5 @@ def test_a_name_replaced_by_the_one_of_another_dictionary_is_listed():
         and any(variant in found and form not in found for found in names.values())
     }
 
-    assert borrowed == {("Merrow's Valley", "Marrow Valley")}
-    assert any({"Merrow's Valley", "Marrow Valley"} <= row for row in rows)
+    unlisted = {pair for pair in borrowed if not any(set(pair) <= row for row in rows)}
+    assert unlisted == set()

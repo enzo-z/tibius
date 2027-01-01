@@ -393,7 +393,7 @@ def test_voices_told_apart_in_another_way_are_not_published(
     core.run(core.prepare(recording, **excerpt, participants=5))
 
     other = make_core(diarizer=ToneDiarizer(model))
-    with pytest.raises(TibiusError, match="ainda não foi transcrito"):
+    with pytest.raises(TibiusError, match="desatualizada"):
         other.publish(other.prepare(recording, **excerpt, participants=participants))
 
 
@@ -431,7 +431,7 @@ def test_another_rule_redoes_the_junction_but_not_the_engines(
     before = {path.stem: path.read_bytes() for path in job.folder.glob("*.json")}
 
     monkeypatch.setitem(voices.RULE, part, value)
-    with pytest.raises(TibiusError, match="ainda não foi transcrito"):
+    with pytest.raises(TibiusError, match="desatualizada"):
         core.publish(job)
     core.run(job)
 

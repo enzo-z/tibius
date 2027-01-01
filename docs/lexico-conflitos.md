@@ -5,8 +5,11 @@ Lista para o Enzo decidir. Nada aqui bloqueia a transcrição: enquanto não hou
 Para registrar uma decisão, edite o termo em `src/tibius/data/lexicon.json` e mova a linha para "Já decididos". Nenhuma transcrição é refeita, só a correção.
 
 - **Grafia certa:** mude `forms` e ponha `"enzo"` em `sources` do termo.
-- **Nome que deve ser trocado:** ponha-o em `variants`, com `"enzo"` em `sources` da própria variante. É essa a origem que aparece no relatório de trocas; a do termo não aparece. Se a decisão muda a grafia certa, ponha `"enzo"` também nas variantes que já existem.
-- **Nome que deve ficar como foi dito:** ponha-o em `accepted`.
+- **Nome que deve ser trocado:** tire-o de `accepted` e ponha-o em `variants`, com `"enzo"` em `sources` da própria variante. É essa a origem que aparece no relatório de trocas; a do termo não aparece. Se a decisão muda a grafia certa, ponha `"enzo"` também nas variantes que já existem.
+- **Nome que deve ficar como foi dito:** ponha-o em `accepted` e tire-o de `variants`, se estiver lá.
+- **Nome que também é fala comum:** deixe-o em `variants` com `"ambiguous": true`. Ele não é trocado e entra nas dúvidas.
+
+Um erro no arquivo, como um nome nos dois lugares, é avisado antes de qualquer trabalho.
 
 Dicionários: **campanha** é `transcriber/dicionarios_campanha`; **wildemount A** é `tibius-main/dicionario_wildemount`; **wildemount B** é `transcriber/dicionario_wildemount`. Os dois `dicionario_dnd` não divergem entre si.
 
@@ -80,6 +83,8 @@ Também são aceitos e ficam como foram ditos.
 
 - `Antiga Toca Lamaçenta` (campanha) parece erro de digitação de "Lamacenta". Por enquanto, fica como estava no dicionário.
 - Seis formas em português só existiam sem acento e viravam a forma em inglês. Por enquanto, ganham o acento e continuam em português: `Bônus Ação`, `Exaustão`, `Caído`, `Inteligência`, `Anão` e `Divergência`.
+- "Míriade" é o título da nota da facção no vault, e por isso a forma canônica. A palavra comum em português é "miríade". Por enquanto, "Miríade" fica como foi dita, sem troca nem dúvida.
+- Estas variantes são trocadas direto e também podem ser fala real: "Belkin" e "FireEye" (marcas), "Loth" (nome bíblico em inglês, raro), "Yuan Ti" ("dez yuan ti juro") e "Yester".
 - `Rei` virava `Raei` (wildemount A). Foi descartado; ver `lexico-descartes.md`.
 
 ## Já decididos

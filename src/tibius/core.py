@@ -152,6 +152,12 @@ class Core:
     def _finished_note(self, job: Job) -> dict[str, Any]:
         """The note as last assembled, even if the lexicon has changed since then."""
         note = job.checkpoints.load(ASSEMBLY, self._assembly_origin(job))
+        if note is None and job.checkpoints.load_outdated(ASSEMBLY):
+            raise TibiusError(
+                "A nota deste trecho está desatualizada: algo mudou desde que ela foi "
+                "montada. Processe o trecho de novo antes de publicar; o que continua "
+                "valendo será aproveitado."
+            )
         if note is None:
             raise TibiusError(
                 "Este trecho ainda não foi transcrito. Transcreva antes de publicar."

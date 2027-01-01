@@ -47,6 +47,10 @@ ZORBA = {
 }
 
 
+def terms(*entries):
+    return json.dumps({"format_version": 1, "terms": entries}, ensure_ascii=False)
+
+
 CORRECTED = [
     ("Belkin abriu a porta", "Belkian abriu a porta"),
     ("o belkin saiu", "o Belkian saiu"),
@@ -54,6 +58,7 @@ CORRECTED = [
     ("Belkin, Belkin e Belkin", "Belkian, Belkian e Belkian"),
     ("Belkin— não, Belkin- espera", "Belkian— não, Belkian- espera"),
     ("Belkin's sword", "Belkian's sword"),
+    ("Belkin’s sword", "Belkian’s sword"),
     ("o Zentorin chegou", "o Zentarin chegou"),
     ("Odo Zentorin e Otto Zentorin", "Odo Zentarin e Odo Zentarin"),
     ("Sif Duthar", "Siff Duthar"),
@@ -186,6 +191,9 @@ def test_an_ambiguous_variant_is_a_doubt_and_not_a_replacement(make_core, record
         ("The hunters mark the tree", "hunters mark", "hunter's mark"),
         ("The heroes feast tonight", "heroes feast", "heroes' feast"),
         ("He is an eldritch blaster", "eldritch blaster", "eldritch blast"),
+        ("A noite impera escura", "impera escura", "Imperaescura"),
+        ("O Samoura me ligou", "Samoura", "Zamora"),
+        ("A casa da Leth fica ali", "da Leth", "Da'leth"),
     ],
 )
 def test_what_is_also_ordinary_speech_is_a_doubt(
@@ -328,6 +336,16 @@ def test_another_lexicon_redoes_the_correction_and_not_the_transcription(
     assert (job.folder / "transcription.json").read_bytes() == raw
 
 
+def test_another_rule_redoes_the_correction(make_core, recording, monkeypatch):
+    job = finished_job(make_core(), recording)
+    monkeypatch.setattr("tibius.core.RULE_VERSION", 99)
+    stages = []
+
+    make_core().run(job, on_stage=stages.append)
+
+    assert stages == ["correction", "assembly"]
+
+
 @pytest.mark.parametrize("unwritten", ["junction.json", "correction.json"])
 def test_a_note_corrected_from_an_older_transcription_is_not_published(
     make_core, recording, monkeypatch, unwritten
@@ -348,12 +366,21 @@ def test_a_note_corrected_from_an_older_transcription_is_not_published(
         core.run(job)
     monkeypatch.undo()
 
-    with pytest.raises(TibiusError, match="ainda não foi transcrito"):
+    with pytest.raises(TibiusError, match="desatualizada"):
         core.publish(job)
 
     core.run(job)
     note = core.publish(job).read_text(encoding="utf-8")
     assert spoken_lines(note) == ["depois"]
+
+
+def test_a_lexicon_without_terms_changes_nothing(make_core, recording, lexicon_file):
+    lexicon = Lexicon.load(lexicon_file())
+    core = make_core(ScriptedTranscriber("o Belkin saiu"), lexicon=lexicon)
+
+    note = core.publish(finished_job(core, recording))
+
+    assert spoken_lines(note.read_text(encoding="utf-8")) == ["o Belkin saiu"]
 
 
 def test_there_is_no_report_before_the_transcription(make_core, recording):
@@ -379,6 +406,20 @@ def test_there_is_no_report_before_the_transcription(make_core, recording):
                 }
             ),
             "Sorba",
+        ),
+        (terms(ZORBA | {"accepted": ["Sorba"]}), "Sorba"),  # right and wrong
+        (terms(ZORBA, ZORBA | {"forms": {"any": "sorba"}}), "sorba"),
+        (terms(ZORBA | {"accepted": "Zorbinha"}), "Zorba"),  # a text, not a list
+        (terms(ZORBA | {"forms": {"any": None}}), "forms"),
+        (terms(ZORBA | {"forms": {"any": " "}}), "forms"),
+        (terms(ZORBA | {"forms": {}}), "forms"),
+        (terms(ZORBA | {"aceitas": []}), "aceitas"),
+        (
+            terms(
+                ZORBA
+                | {"variants": {"Sorba": {"lang": "any", "sources": [], "ambiguos": 1}}}
+            ),
+            "ambiguos",
         ),
     ],
 )

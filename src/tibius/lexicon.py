@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -79,7 +79,12 @@ class Lexicon:
             content = json.loads(path.read_text(encoding="utf-8"))
             if content["format_version"] != FORMAT_VERSION:
                 raise ValueError(f"versão {content['format_version']} desconhecida")
-            return cls(tuple(_term(entry) for entry in content["terms"]))
+            lexicon = cls(tuple(_term(entry) for entry in content["terms"]))
+            variants = [v.text for term in lexicon.terms for v in term.variants]
+            if both := [name for name in variants if lexicon.knows(name)]:
+                # the variant would never be replaced, without anyone noticing
+                raise ValueError(f"nomes que estão como certos e errados: {both}")
+            return lexicon
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             raise TibiusError(
                 f"Não foi possível usar o léxico em {path}. Detalhe: {error}"
@@ -95,7 +100,7 @@ class Lexicon:
     def longest(self) -> int:
         """How many words the longest name has."""
         names = [*self._right, *self._wrong]
-        return max((len(words_of(name)) for name in names), default=0)
+        return max((len(words_of(name)) for name in names), default=1)
 
     def knows(self, name: str) -> bool:
         """Whether it is a right name, to be left as spoken."""
@@ -123,8 +128,29 @@ class Lexicon:
         return readings
 
 
+def _check_fields(entry: dict[str, Any], known: set[str]) -> None:
+    """A field with a typing mistake would be ignored without anyone noticing."""
+    if unknown := entry.keys() - known:
+        raise ValueError(f"campo desconhecido {unknown} em {entry}")
+
+
+def _check_names(field: str, names: Any, entry: dict[str, Any]) -> None:
+    if not isinstance(names, list) or not all(
+        isinstance(name, str) and name.strip() for name in names
+    ):
+        raise ValueError(f"{field} precisa ser uma lista de nomes em {entry}")
+
+
 def _term(entry: dict[str, Any]) -> Term:
+    _check_fields(entry, {field.name for field in fields(Term)})
+    for variant in entry.get("variants", {}).values():
+        _check_fields(variant, {"lang", "sources", "ambiguous"})
     try:
+        _check_names("forms", list(entry["forms"].values()), entry)
+        _check_names("accepted", entry.get("accepted", []), entry)
+        _check_names("variants", list(entry.get("variants", {})), entry)
+        if not entry["forms"]:
+            raise ValueError(f"forms está vazio em {entry}")
         term = Term(
             forms=dict(entry["forms"]),
             category=entry["category"],

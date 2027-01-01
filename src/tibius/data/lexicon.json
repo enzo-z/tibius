@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "terms": [
-    {"forms": {"any": "Zamora"}, "category": "person", "variants": {"Samoura": {"lang": "any", "sources": ["transcriber/dicionarios_campanha"]}}, "sources": ["transcriber/dicionarios_campanha"]},
+    {"forms": {"any": "Zamora"}, "category": "person", "variants": {"Samoura": {"lang": "any", "sources": ["transcriber/dicionarios_campanha"], "ambiguous": true}}, "sources": ["transcriber/dicionarios_campanha"]},
     {"forms": {"any": "Raibolt"}, "category": "person", "variants": {"Reboi": {"lang": "any", "sources": ["transcriber/dicionarios_campanha"]}}, "sources": ["transcriber/dicionarios_campanha"]},
     {"forms": {"any": "Matt Mercer"}, "category": "person", "sources": ["transcriber/dicionario_wildemount"]},
     {"forms": {"any": "Matthew Mercer"}, "category": "person", "sources": ["transcriber/dicionario_wildemount"]},
@@ -97,7 +97,7 @@
     {"forms": {"any": "Uk'otoa"}, "category": "character", "variants": {"Ukotoa": {"lang": "any", "sources": ["tibius-main/dicionario_wildemount", "transcriber/dicionario_wildemount"]}, "Uk otoa": {"lang": "any", "sources": ["tibius-main/dicionario_wildemount"]}, "Ukotova": {"lang": "any", "sources": ["tibius-main/dicionario_wildemount"]}, "Ukoatoa": {"lang": "any", "sources": ["transcriber/dicionario_wildemount"]}}, "sources": ["tibius-main/dicionario_wildemount", "transcriber/dicionario_wildemount"]},
     {"forms": {"any": "Bertrand Dwendal"}, "category": "character", "sources": ["tibius-main/dicionario_wildemount"]},
     {"forms": {"any": "Ikithon"}, "category": "character", "sources": ["tibius-main/dicionario_wildemount", "transcriber/dicionario_wildemount"]},
-    {"forms": {"any": "Da'leth"}, "category": "character", "variants": {"Da Leth": {"lang": "any", "sources": ["tibius-main/dicionario_wildemount"]}}, "sources": ["tibius-main/dicionario_wildemount"]},
+    {"forms": {"any": "Da'leth"}, "category": "character", "variants": {"Da Leth": {"lang": "any", "sources": ["tibius-main/dicionario_wildemount"], "ambiguous": true}}, "sources": ["tibius-main/dicionario_wildemount"]},
     {"forms": {"any": "Vess DeRogna"}, "category": "character", "sources": ["tibius-main/dicionario_wildemount", "transcriber/dicionario_wildemount"]},
     {"forms": {"any": "Leylas Kryn"}, "category": "character", "sources": ["tibius-main/dicionario_wildemount"]},
     {"forms": {"any": "Bright Queen"}, "category": "character", "sources": ["tibius-main/dicionario_wildemount"]},
@@ -314,7 +314,7 @@
     {"forms": {"any": "Xhorchak"}, "category": "place", "sources": ["transcriber/dicionario_wildemount"]},
     {"forms": {"any": "Halas"}, "category": "place", "sources": ["transcriber/dicionario_wildemount"]},
     {"forms": {"pt": "Coroa da Manhã", "en": "Morning Crown"}, "category": "item", "sources": ["transcriber/dicionarios_campanha"]},
-    {"forms": {"pt": "Imperaescura", "en": "Dark Empress"}, "category": "item", "variants": {"Impera Escura": {"lang": "pt", "sources": ["transcriber/dicionarios_campanha"]}, "Impera Oscura": {"lang": "pt", "sources": ["transcriber/dicionarios_campanha"]}, "Impera escura": {"lang": "pt", "sources": ["transcriber/dicionarios_campanha"]}}, "sources": ["transcriber/dicionarios_campanha"]},
+    {"forms": {"pt": "Imperaescura", "en": "Dark Empress"}, "category": "item", "variants": {"Impera Escura": {"lang": "pt", "sources": ["transcriber/dicionarios_campanha"], "ambiguous": true}, "Impera Oscura": {"lang": "pt", "sources": ["transcriber/dicionarios_campanha"]}, "Impera escura": {"lang": "pt", "sources": ["transcriber/dicionarios_campanha"], "ambiguous": true}}, "sources": ["transcriber/dicionarios_campanha"]},
     {"forms": {"pt": "Sopro da Maré", "en": "Tide's Breath"}, "category": "item", "ordinary_words": true, "variants": {"Tides Breath": {"lang": "en", "sources": ["transcriber/dicionarios_campanha"]}, "Sopro da Mare": {"lang": "pt", "sources": ["transcriber/dicionarios_campanha"]}, "Tide Breath": {"lang": "en", "sources": ["transcriber/dicionarios_campanha"]}}, "sources": ["transcriber/dicionarios_campanha"]},
     {"forms": {"pt": "Trono Esculpido", "en": "Carved Throne"}, "category": "item", "sources": ["transcriber/dicionarios_campanha"]},
     {"forms": {"pt": "Baliza de Luxon", "en": "Luxon Beacon"}, "category": "item", "accepted": ["Beacon de Luxon", "Luxon beacons", "Luxon beacon"], "sources": ["transcriber/dicionarios_campanha", "tibius-main/dicionario_wildemount", "transcriber/dicionario_wildemount"]},
