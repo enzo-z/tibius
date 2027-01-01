@@ -23,7 +23,10 @@ class Recording:
     def locate(cls, path: Path) -> "Recording":
         path = Path(os.path.abspath(path))
         if not path.is_file():
-            raise TibiusError(f"Gravação não encontrada: {path}")
+            raise TibiusError(
+                f"Gravação não encontrada: {path}. Verifique se o disco está conectado "
+                "e se o arquivo não foi movido nem renomeado."
+            )
         status = path.stat()
         return cls(path, status.st_size, status.st_mtime_ns)
 
