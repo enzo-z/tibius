@@ -20,6 +20,7 @@ diarizacao = [
 
 [project.scripts]
 tibius = "tibius.cli:main"
+tibius-pagina = "tibius.page_command:main"
 
 [dependency-groups]
 dev = [
