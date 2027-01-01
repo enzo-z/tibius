@@ -72,6 +72,32 @@ def test_the_command_says_how_many_terms_changed_and_where_the_report_is(
     assert str(report) in said
 
 
+def test_the_command_lists_the_divergences_with_their_sources(
+    config, recording, vault, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setattr(
+        cli, "build_transcriber", lambda engine, model: ToneTranscriber()
+    )
+    assert main(arguments(recording, vault, tmp_path), config) == 0
+    assert "Divergências" not in capsys.readouterr().out
+
+    for title in ("Siif Duthar", "Belkiam"):
+        (vault / "Characters" / f"{title}.md").write_text("", encoding="utf-8")
+    assert main(arguments(recording, vault, tmp_path), config) == 0
+
+    said = capsys.readouterr().out
+    assert "Divergências de grafia entre as fontes: 2." in said
+    lines = [line.strip() for line in said.splitlines()]
+    assert (
+        '"Siif Duthar" (vault/Characters/Siif Duthar.md) e "Siff Duthar" '
+        '(enzo, transcriber/dicionarios_campanha). Vale "Siff Duthar".'
+    ) in lines
+    assert (
+        '"Belkiam" (vault/Characters/Belkiam.md) e "Belkian" '
+        "(transcriber/dicionarios_campanha). Cada nome fica como foi dito."
+    ) in lines
+
+
 def test_the_number_of_participants_can_be_told(
     config, recording, vault, tmp_path, monkeypatch, diarizer
 ):

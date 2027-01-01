@@ -13,6 +13,15 @@ Um erro no arquivo, como um nome nos dois lugares, é avisado antes de qualquer 
 
 Dicionários: **campanha** é `transcriber/dicionarios_campanha`; **wildemount A** é `tibius-main/dicionario_wildemount`; **wildemount B** é `transcriber/dicionario_wildemount`. Os dois `dicionario_dnd` não divergem entre si.
 
+## Divergências com as notas do vault
+
+Os títulos das notas de `Characters` e `Lore` são relidos a cada transcrição, e o comando lista no fim os que divergem das outras fontes. Esta página não repete essa lista. Para decidir cada uma:
+
+- **O título está errado:** renomeie a nota no Obsidian. Para manter o nome do arquivo, ponha o título em `variants` do termo certo, com `"enzo"` em `sources` da variante. Ele passa a ser trocado, e a divergência continua na lista.
+- **O título está certo:** mude `forms` do termo para a grafia do título.
+- **São coisas diferentes:** crie no arquivo um termo com o título da nota e tire o título de `variants`, se estiver lá.
+- **A nota não é um termo:** acrescente uma linha em `src/tibius/data/notas-fora-do-lexico.txt`. O próprio arquivo explica o formato.
+
 ## Para decidir
 
 ### O mesmo nome com valores diferentes

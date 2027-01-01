@@ -143,3 +143,7 @@ _Avoid_: Tradução, revisão
 **Dúvida**:
 Uma variante encontrada na transcrição e deixada como estava, com os termos que ela pode representar, por ser ambígua ou por servir a mais de um termo. É resolvida na revisão.
 _Avoid_: Erro, pendência
+
+**Divergência de grafia**:
+Um mesmo nome escrito de formas diferentes em duas fontes do léxico, como "Siif Duthar" no título da nota e "Siff Duthar" na decisão do Enzo. Aparece numa lista com as origens, para o Enzo decidir.
+_Avoid_: Conflito, duplicata
