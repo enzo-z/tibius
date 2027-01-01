@@ -1,14 +1,15 @@
 """The notes of the vault that name terms. Only reads: nothing here writes to a vault."""
 
 import os
+import re
 import unicodedata
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 
 from tibius.errors import TibiusError
 
-FOLDERS = ("Characters", "Lore")
+# what the notes of each folder are about, as far as the folder tells
+FOLDERS = {"Characters": "character", "Lore": "lore"}
 EXCLUDED_NOTES = Path(__file__).resolve().parent / "data" / "notas-fora-do-lexico.txt"
 
 
@@ -21,6 +22,10 @@ class Note:
     @property
     def title(self) -> str:
         return PurePosixPath(self.path).stem
+
+    @property
+    def category(self) -> str:
+        return FOLDERS[self.path.partition("/")[0]]
 
 
 def read_notes(vault: Path, excluded: Path = EXCLUDED_NOTES) -> list[Note]:
@@ -48,7 +53,7 @@ def read_notes(vault: Path, excluded: Path = EXCLUDED_NOTES) -> list[Note]:
     return sorted(kept, key=lambda note: note.path)
 
 
-def _read_rules(path: Path) -> list[str]:
+def _read_rules(path: Path) -> list[re.Pattern[str]]:
     try:
         # Notepad may put a mark at the beginning
         lines = path.read_text(encoding="utf-8-sig").splitlines()
@@ -57,16 +62,23 @@ def _read_rules(path: Path) -> list[str]:
             f"Não foi possível ler a lista de notas que não são termos em {path}. "
             f"Ela precisa ser um texto em UTF-8. Detalhe: {error}"
         ) from error
-    rules = [_plain(line.strip().replace("\\", "/")) for line in lines]
-    return [rule.removesuffix(".md") for rule in rules if rule and rule[0] != "#"]
+    rules = [line.strip().replace("\\", "/") for line in lines]
+    return [_rule(rule) for rule in rules if not rule.startswith("#")]
 
 
-def _is_excluded(note: Note, rules: list[str]) -> bool:
+def _rule(line: str) -> re.Pattern[str]:
+    """Only the asterisk has a special meaning, and it does not go past a folder."""
+    place = re.sub(r"^(\.?/)+", "", _plain(line)).removesuffix(".md")
+    return re.compile(re.escape(place).replace(r"\*", "[^/]*"))
+
+
+def _is_excluded(note: Note, rules: list[re.Pattern[str]]) -> bool:
+    """By its title, its path, or the name or path of a folder, which ends with "/"."""
     path = PurePosixPath(_plain(note.path))
     folders = [folder for folder in path.parents if folder.name]
     places = [path.stem, str(path.with_suffix(""))]
     places += [f"{place}/" for folder in folders for place in (folder.name, folder)]
-    return any(fnmatchcase(place, rule) for place in places for rule in rules)
+    return any(rule.fullmatch(place) for place in places for rule in rules)
 
 
 def _plain(text: str) -> str:

@@ -1,7 +1,9 @@
 """The notes of the vault as terms, seen through the core interface."""
 
 import json
+import os
 import unicodedata
+from pathlib import Path
 
 import pytest
 from support import ScriptedTranscriber
@@ -507,6 +509,10 @@ def test_notes_that_are_not_terms_are_left_out(make_core, vault):
         "Zorbelândia",
         "zorbelândia.md",
         "Zorb*",
+        "*lândia",
+        "Lore/Lugares/Zorb*",
+        "/Lore/Lugares/Zorbelândia",
+        "./Lore/Lugares/",
         "Lore/Lugares/Zorbelândia",
         r"Lore\Lugares\Zorbelândia.md",
         "Lugares/",
@@ -526,6 +532,37 @@ def test_enzo_chooses_what_is_left_out(make_core, vault, tmp_path, line):
     excluded.write_text(f"{line}\n", encoding="utf-8")
 
     assert notes_of(core) == FIXTURE_NOTES
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        # without "/" at the end, the folder is not what is named
+        "Lug*",
+        "Lugares",
+        "Lore/Lug*",
+        "Lore/Lugares",
+        "[DM]*",  # not one of these letters, but the brackets themselves
+        "Zorbelândia # cidade",
+        "/",
+    ],
+)
+def test_a_line_leaves_out_only_what_it_names(make_core, vault, tmp_path, line):
+    notes = {"Lore/Lugares/Zorbelândia.md", "Lore/Lugares/Dama.md"}
+    for path in notes:
+        add_note(vault, path)
+    excluded = tmp_path / "fora.txt"
+    excluded.write_text(line, encoding="utf-8")
+
+    assert notes_of(make_core(excluded_notes=excluded)) == FIXTURE_NOTES | notes
+
+
+def test_brackets_in_a_line_are_the_ones_of_the_title(make_core, vault, tmp_path):
+    add_note(vault, "Lore/[DM] Segredos.md")
+    excluded = tmp_path / "fora.txt"
+    excluded.write_text("[DM]*", encoding="utf-8")
+
+    assert notes_of(make_core(excluded_notes=excluded)) == FIXTURE_NOTES
 
 
 @pytest.mark.parametrize("content", [None, "Zorbelândia".encode("cp1252")])
@@ -549,6 +586,26 @@ def test_a_vault_without_the_folder_of_the_terms_stops_before_the_work(
 
     with pytest.raises(TibiusError, match="Lore"):
         finished_job(core, recording)
+
+    assert transcriber.calls == 0
+
+
+def test_a_folder_that_cannot_be_read_stops_before_the_work(
+    make_core, recording, vault, monkeypatch
+):
+    add_note(vault, "Lore/Lugares/Zorbelândia.md")
+    real_scandir = os.scandir
+
+    def refuse(path):
+        if Path(path).name == "Lugares":
+            raise PermissionError("sem acesso a Lugares")
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", refuse)
+    transcriber = ScriptedTranscriber("o Belkin saiu")
+
+    with pytest.raises(PermissionError, match="Lugares"):
+        finished_job(make_core(transcriber), recording)
 
     assert transcriber.calls == 0
 

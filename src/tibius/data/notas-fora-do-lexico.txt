@@ -4,10 +4,17 @@
 #   NPCs              a nota com esse título, em qualquer pasta
 #   Lore/Calendar     só a nota desse caminho
 #   Books/            tudo o que está em qualquer pasta com esse nome
-#   Lore/Zadash/      tudo o que está só nessa pasta
-#   Ida-*             o asterisco vale por qualquer texto
+#   Lore/Zadash/      tudo o que está nessa pasta e nas que estão dentro dela
+#   Ida-*             o asterisco vale por qualquer texto, menos "/"
 #
-# Maiúsculas e minúsculas não fazem diferença. Linhas começadas por # são ignoradas.
+# Só a regra que termina com "/" exclui uma pasta. "Zad*" exclui as notas com esse
+# começo no título, e não o que está na pasta Zadash.
+#
+# O caminho começa em Characters ou Lore; uma "/" ou "./" antes dele é ignorada. Maiúsculas
+# e minúsculas não fazem diferença. Colchetes e "?" não têm significado especial.
+#
+# Linhas começadas por # são ignoradas. Comentário na mesma linha da regra não é aceito:
+# em "Calendar # índice", tudo é título.
 
 NPCS-TODO
 NPCs
