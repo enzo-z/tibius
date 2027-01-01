@@ -38,6 +38,7 @@ async function call(path, content) {
   }
   if (!response.ok) {
     const error = new Error(answer.error);
+    error.status = response.status;
     error.field = answer.field;
     throw error;
   }
@@ -685,6 +686,7 @@ const newDraft = () => ({
   refusal: null, // why it did not enter the queue, or the recordings were not chosen
   id: null, // of the request that was sent, and of the item it becomes
   content: null, // what was sent in it
+  unanswered: false, // whether something was sent and may have entered without notice
 });
 
 const isFilled = ({ choosing, recordings, sessionTyped, absent, guests, typed }) =>
@@ -834,9 +836,14 @@ async function enqueue() {
     sent.sending = false;
     if (error instanceof Unreachable) {
       const text = "A ferramenta não respondeu, e não dá para saber se a transcrição entrou na fila. Use “Transcrever” de novo: se ela já entrou, não será repetida.";
+      sent.unanswered = true;
       sent.refusal = { text, elsewhere: text, unconfirmed: true };
       await update().catch(() => {}); // it may show that it entered
       if (draft !== sent) return;
+    } else if (error.status === 403 && sent.unanswered) {
+      // refused before looking at the queue: it tells nothing about what was sent before
+      const text = `Não dá para saber se a transcrição que você preparou entrou na fila. ${error.message} Depois, confira na lista antes de prepará-la de novo.`;
+      sent.refusal = { text, elsewhere: text, unconfirmed: true };
     } else {
       sent.refusal = {
         text: error.message,
@@ -1229,7 +1236,8 @@ function peopleStep() {
       editingPeople && {
         key: "usual",
         data: 0,
-        build: () => nameField("usual", "Novo participante habitual", "Adicionar", addUsual),
+        // in its own element: what `keep` does not know in the area, as a problem, it removes
+        build: () => el("div", {}, nameField("usual", "Novo participante habitual", "Adicionar", addUsual)),
       },
       people.length > 0 && { key: "edit", data: editingPeople, build: editButton },
       {
