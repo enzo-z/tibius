@@ -61,6 +61,11 @@ class Term:
     ordinary_words: bool = False
     note: str | None = None
 
+    @property
+    def names(self) -> tuple[str, ...]:
+        """The right ones."""
+        return (*self.forms.values(), *self.accepted)
+
 
 @dataclass(frozen=True)
 class Reading:
@@ -137,11 +142,7 @@ class Lexicon:
 
     @cached_property
     def _right(self) -> set[str]:
-        return {
-            key_of(name)
-            for term in self.terms
-            for name in (*term.forms.values(), *term.accepted)
-        }
+        return {key_of(name) for term in self.terms for name in term.names}
 
     @cached_property
     def _wrong(self) -> dict[str, list[Reading]]:

@@ -167,7 +167,15 @@ def test_each_replacement_tells_what_changed_where_and_why(make_core, recording)
         (r.time, r.segment, r.start, r.end, r.original, r.result, r.sources)
         for r in report.replacements
     ] == [
-        (31, 1, 6, 12, "Belkin", "Belkian", ["transcriber/dicionarios_campanha"]),
+        (
+            31,
+            1,
+            6,
+            12,
+            "Belkin",
+            "Belkian",
+            ["enzo", "transcriber/dicionarios_campanha"],
+        ),
         (31, 1, 17, 20, "Iun", "Ioun", ["transcriber/dicionarios_campanha"]),
         (31, 1, 25, 33, "Zentorin", "Zentarin", ["enzo"]),
     ]
@@ -187,8 +195,16 @@ def test_an_ambiguous_variant_is_a_doubt_and_not_a_replacement(make_core, record
         (d.time, d.segment, d.start, d.end, d.original, d.options, d.sources)
         for d in report.doubts
     ] == [
-        (30, 0, 6, 10, "caio", ["Kairo"], ["transcriber/dicionarios_campanha"]),
-        (30, 0, 12, 16, "Caio", ["Kairo"], ["transcriber/dicionarios_campanha"]),
+        (30, 0, 6, 10, "caio", ["Kairo"], ["enzo", "transcriber/dicionarios_campanha"]),
+        (
+            30,
+            0,
+            12,
+            16,
+            "Caio",
+            ["Kairo"],
+            ["enzo", "transcriber/dicionarios_campanha"],
+        ),
     ]
     assert [r.original for r in report.replacements] == ["Belkin"]
 
@@ -303,7 +319,7 @@ def test_the_report_and_the_raw_text_are_on_disk(make_core, recording):
                 "end": 6,
                 "original": "Belkin",
                 "result": "Belkian",
-                "sources": ["transcriber/dicionarios_campanha"],
+                "sources": ["enzo", "transcriber/dicionarios_campanha"],
             }
         ],
         "doubts": [
@@ -314,7 +330,7 @@ def test_the_report_and_the_raw_text_are_on_disk(make_core, recording):
                 "end": 13,
                 "original": "Caio",
                 "options": ["Kairo"],
-                "sources": ["transcriber/dicionarios_campanha"],
+                "sources": ["enzo", "transcriber/dicionarios_campanha"],
             }
         ],
     }

@@ -4,10 +4,12 @@ Lista para o Enzo decidir. Nada aqui bloqueia a transcrição: enquanto não hou
 
 Para registrar uma decisão, edite o termo em `src/tibius/data/lexicon.json` e mova a linha para "Já decididos". Nenhuma transcrição é refeita, só a correção.
 
-- **Grafia certa:** mude `forms` e ponha `"enzo"` em `sources` do termo.
+- **Grafia certa:** mude `forms` e ponha `"enzo"` em `sources` do termo. A marca vale pelo termo inteiro: protege também a forma do outro idioma e as variantes que já estão nele.
 - **Nome que deve ser trocado:** tire-o de `accepted` e ponha-o em `variants`, com `"enzo"` em `sources` da própria variante. É essa a origem que aparece no relatório de trocas; a do termo não aparece. Se a decisão muda a grafia certa, ponha `"enzo"` também nas variantes que já existem.
 - **Nome que deve ficar como foi dito:** ponha-o em `accepted` e tire-o de `variants`, se estiver lá.
-- **Nome que também é fala comum:** deixe-o em `variants` com `"ambiguous": true`. Ele não é trocado e entra nas dúvidas.
+- **Nome que também é fala comum:** deixe-o em `variants` com `"ambiguous": true` e com `"enzo"` em `sources` da variante. Ele não é trocado e entra nas dúvidas.
+
+Sem a marca `"enzo"`, o título de uma nota do vault prevalece sobre a decisão.
 
 Um erro no arquivo, como um nome nos dois lugares, é avisado antes de qualquer trabalho.
 
@@ -15,7 +17,15 @@ Dicionários: **campanha** é `transcriber/dicionarios_campanha`; **wildemount A
 
 ## Divergências com as notas do vault
 
-Os títulos das notas de `Characters` e `Lore` são relidos a cada transcrição, e o comando lista no fim os que divergem das outras fontes. Esta página não repete essa lista. Para decidir cada uma:
+Os títulos das notas de `Characters` e `Lore` são relidos a cada transcrição, e o comando lista no fim os que divergem das outras fontes. Esta página não repete essa lista. Enquanto não houver decisão:
+
+- **Muda só acento, sinal, letra dobrada ou "m" e "n" no fim de uma palavra:** é o mesmo nome, e vale o título. Se um dicionário já tinha o título como erro, as duas grafias ficam como foram ditas.
+- **Muda só hífen, "_" ou palavras coladas:** é mania de nome de arquivo, e vale o léxico. Se só a caixa muda, também vale o léxico, e nem é listado.
+- **Muda uma letra:** podem ser duas pessoas, como "Lillian Seelie" e "Cillian Seelie". Cada nome fica como foi dito.
+- **Há no título uma palavra que o Enzo já decidiu trocar:** a decisão vale dentro dele. "Família Zentorin" vira "Família Zentarin".
+- **Há no título um nome em dúvida, como "Caio":** ele só fica em dúvida sozinho. "Caio Torto" fica como no título.
+
+Para decidir cada uma:
 
 - **O título está errado:** renomeie a nota no Obsidian. Para manter o nome do arquivo, ponha o título em `variants` do termo certo, com `"enzo"` em `sources` da variante. Ele passa a ser trocado, e a divergência continua na lista.
 - **O título está certo:** mude `forms` do termo para a grafia do título.

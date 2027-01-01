@@ -121,7 +121,7 @@ Uma entrada do léxico: um personagem, lugar, facção, item ou conceito. Pode t
 _Avoid_: Palavra, nome
 
 **Forma canônica**:
-A grafia correta de um termo num idioma. Quando o termo tem nota no vault, o título dela prevalece.
+A grafia correta de um termo num idioma. Quando o termo tem nota no vault, o título dela prevalece, menos sobre uma decisão registrada do Enzo. Caixa, hífen e palavras coladas no nome do arquivo, como em "ShadycreekRun", não viram grafia.
 _Avoid_: Tradução, forma oficial
 
 **Forma aceita**:
