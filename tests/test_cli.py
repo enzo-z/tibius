@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 import pytest
-from support import ScriptedTranscriber, ToneTranscriber
+from support import ScriptedTranscriber, ToneDiarizer, ToneTranscriber
 
 from tibius import cli
 from tibius.cli import main
@@ -17,6 +17,13 @@ def config(tmp_path, real_vault):
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"vault_real": str(real_vault)}), encoding="utf-8")
     return path
+
+
+@pytest.fixture(autouse=True)
+def diarizer(monkeypatch):
+    double = ToneDiarizer()
+    monkeypatch.setattr(cli, "PyannoteDiarizer", lambda: double)
+    return double
 
 
 def arguments(recording, vault, tmp_path, start="00:00:30", end="00:00:45"):
@@ -32,7 +39,9 @@ def arguments(recording, vault, tmp_path, start="00:00:30", end="00:00:45"):
 def test_the_command_publishes_the_note_and_says_where(
     config, recording, vault, tmp_path, capsys, monkeypatch
 ):
-    monkeypatch.setattr(cli, "FasterWhisperTranscriber", ToneTranscriber)
+    monkeypatch.setattr(
+        cli, "build_transcriber", lambda engine, model: ToneTranscriber(model)
+    )
 
     code = main(
         [*arguments(recording, vault, tmp_path), "--modelo", "modelo-b"], config
@@ -51,8 +60,8 @@ def test_the_command_says_how_many_terms_changed_and_where_the_report_is(
 ):
     monkeypatch.setattr(
         cli,
-        "FasterWhisperTranscriber",
-        lambda model: ScriptedTranscriber("Belkin e Caio", "Zentorin"),
+        "build_transcriber",
+        lambda engine, model: ScriptedTranscriber("Belkin e Caio", "Zentorin"),
     )
 
     assert main(arguments(recording, vault, tmp_path), config) == 0
@@ -63,19 +72,48 @@ def test_the_command_says_how_many_terms_changed_and_where_the_report_is(
     assert str(report) in said
 
 
+def test_the_number_of_participants_can_be_told(
+    config, recording, vault, tmp_path, monkeypatch, diarizer
+):
+    monkeypatch.setattr(
+        cli, "build_transcriber", lambda engine, model: ToneTranscriber()
+    )
+
+    code = main(
+        [*arguments(recording, vault, tmp_path), "--participantes", "6"], config
+    )
+
+    assert code == 0
+    assert diarizer.participants == [6]
+
+
 def test_an_interruption_explains_how_to_continue(
     config, recording, vault, tmp_path, capsys, monkeypatch
 ):
     monkeypatch.setattr(
         cli,
-        "FasterWhisperTranscriber",
-        lambda model: ToneTranscriber(model, failure=KeyboardInterrupt()),
+        "build_transcriber",
+        lambda engine, model: ToneTranscriber(failure=KeyboardInterrupt()),
     )
 
     code = main(arguments(recording, vault, tmp_path), config)
 
     assert code == 130
     assert "continuar de onde parou" in capsys.readouterr().err
+
+
+def test_a_missing_engine_is_explained_without_losing_the_command(
+    config, recording, vault, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setenv("TIBIUS_WHISPER_CPP", str(tmp_path / "motor"))
+
+    code = main(arguments(recording, vault, tmp_path), config)
+
+    assert code == 1
+    message = capsys.readouterr().err
+    assert str(tmp_path / "motor" / "whisper-cli.exe") in message
+    assert "TIBIUS_WHISPER_CPP" in message
+    assert not list(vault.rglob("*-Transcricao.md"))
 
 
 def test_a_work_folder_that_cannot_be_created_ends_with_a_message(

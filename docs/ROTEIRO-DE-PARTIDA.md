@@ -16,7 +16,7 @@ winget install GitHub.cli
 gh auth login
 ```
 
-O Git for Windows traz o Git Bash, que é o shell onde os hooks rodam. Vulkan SDK, CMake e as ferramentas de compilação C++ só serão necessários se o whisper.cpp precisar ser compilado; isso fica para o ticket de benchmark.
+O Git for Windows traz o Git Bash, que é o shell onde os hooks rodam. O motor de transcrição é compilado nesta máquina: com o Visual Studio Build Tools 2022 (C++ e CMake) instalado, rode `scripts/build_whisper_cpp.sh` uma vez no Git Bash. Ele não precisa do Vulkan SDK. O motor fica em `trabalho/ferramentas/whisper.cpp`; para usar outra pasta, ou numa worktree, onde `trabalho/` não existe, indique-a na variável de ambiente `TIBIUS_WHISPER_CPP`.
 
 ## 2. Preparar a pasta (já feito)
 
@@ -26,6 +26,20 @@ O projeto se chama **tibius** e vive em `C:\Users\Administrador\source\repos\tib
 - `legado\tibius-main\`: `transcrever.py` e `dicionarios\`, vindos de `Projetos\tibius-main`.
 
 As duas pastas antigas ficaram intactas. O `.env` com o token do Hugging Face não foi copiado: copie-o você de `Projetos\transcriber` para a raiz. O `.gitignore` já o ignora.
+
+A separação das vozes usa o pyannote e o torch, que somam cerca de 900 MB e por isso não vêm no `uv sync` comum. Para instalá-los:
+
+```powershell
+uv sync --extra diarizacao
+```
+
+Um `uv sync` sem a opção os remove; é só repetir o comando acima. No primeiro uso, o modelo é baixado do Hugging Face, e para isso é preciso:
+
+1. **(você)** Aceitar os termos em <https://huggingface.co/pyannote/speaker-diarization-community-1>, com a sua conta.
+2. **(você)** Ter um token de leitura na linha `HF_TOKEN=` do `.env`.
+3. Rodar com `uv run --env-file .env tibius ...`.
+
+Depois disso o modelo fica no cache, e nem o token nem a internet são necessários.
 
 ## 3. Criar o repositório (você)
 

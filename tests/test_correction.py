@@ -20,11 +20,11 @@ def finished_job(core, recording):
 
 
 def spoken_lines(note_text):
-    """What the note says at each moment, without the timestamps."""
+    """What the note says at each moment, without the timestamps and the voices."""
     return [
         line.partition("** ")[2]
         for line in note_text.splitlines()
-        if line.startswith("**")
+        if line.startswith("**") and not line.startswith("**Voz ")
     ]
 
 
@@ -317,7 +317,9 @@ def test_another_lexicon_redoes_the_correction_and_not_the_transcription(
     # what was already finished can still be published as it was
     assert after.publish(job) == note
     assert spoken_lines(note.read_text(encoding="utf-8")) == ["Sorba e Belkian"]
-    after.run(job)
+    stages = []
+    after.run(job, on_stage=stages.append)
+    assert stages == ["correction", "assembly"]
     after.publish(job)
 
     assert spoken_lines(note.read_text(encoding="utf-8")) == ["Zorba e Belkin"]
@@ -326,21 +328,22 @@ def test_another_lexicon_redoes_the_correction_and_not_the_transcription(
     assert (job.folder / "transcription.json").read_bytes() == raw
 
 
+@pytest.mark.parametrize("unwritten", ["junction.json", "correction.json"])
 def test_a_note_corrected_from_an_older_transcription_is_not_published(
-    make_core, recording, monkeypatch
+    make_core, recording, monkeypatch, unwritten
 ):
-    """The transcription was done again, and the program died before correcting it."""
+    """The transcription was done again, and the program died before using it."""
     job = finished_job(make_core(ScriptedTranscriber("antes")), recording)
     (job.folder / "transcription.json").unlink()
     core = make_core(ScriptedTranscriber("depois"))
     real_replace = os.replace
 
-    def die_at_the_correction(source, target):
-        if target.name == "correction.json":
+    def die_before_using_it(source, target):
+        if target.name == unwritten:
             raise KeyboardInterrupt
         real_replace(source, target)
 
-    monkeypatch.setattr(os, "replace", die_at_the_correction)
+    monkeypatch.setattr(os, "replace", die_before_using_it)
     with pytest.raises(KeyboardInterrupt):
         core.run(job)
     monkeypatch.undo()

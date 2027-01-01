@@ -24,6 +24,20 @@ _Avoid_: Backlog, arquivo
 Um grupo de sessões consecutivas que compartilham lugar ou enredo, como Berleben.
 _Avoid_: Capítulo, temporada
 
+## Processamento
+
+**Fila**:
+As transcrições pedidas, processadas uma por vez na ordem em que estão. Pode ser pausada e retomada, e continua de onde parou depois de fechar a ferramenta.
+_Avoid_: Lista de tarefas, lote
+
+**Item**:
+Uma entrada da fila: uma sessão, com uma ou mais gravações na ordem dela.
+_Avoid_: Trabalho, tarefa, job
+
+**Etapa**:
+Um passo do processamento de uma gravação, como a extração do áudio ou a transcrição. Concluída, não é refeita na retomada.
+_Avoid_: Fase, passo
+
 ## Quem fala
 
 **Participante**:
@@ -47,8 +61,12 @@ Um personagem que não pertence a nenhum jogador.
 _Avoid_: Figurante
 
 **Voz**:
-Um agrupamento de falas que soam como a mesma pessoa, ainda sem nome.
+Um agrupamento de falas que soam como a mesma pessoa, ainda sem nome. Leva um número, como em "Voz 1", que só vale dentro do trecho transcrito: a Voz 1 de outro trecho, mesmo da mesma gravação, pode ser outra pessoa.
 _Avoid_: Speaker, Falante 1
+
+**Voz desconhecida**:
+A marca de uma fala cuja voz não pôde ser identificada. Duas falas assim não são necessariamente da mesma pessoa.
+_Avoid_: Voz 0, falante não identificado
 
 **Falante**:
 O participante a quem uma fala é atribuída. É sempre a pessoa; o personagem que ela interpreta aparece entre parênteses, como em "Mestre (Pumat Sol)".
@@ -83,6 +101,10 @@ _Avoid_: Gabarito, dataset
 **Transcrição**:
 O registro fiel do que foi dito numa sessão, sem cortes nem reescrita, com os termos corrigidos.
 _Avoid_: Resumo, ata
+
+**Fala inaudível**:
+Uma fala que se ouve na gravação mas que não pôde ser transcrita. Quando dura 2 segundos ou mais, aparece marcada na transcrição, para não se confundir com silêncio.
+_Avoid_: Trecho inaudível, silêncio, lacuna
 
 **Nota de sessão**:
 A nota do Mestre sobre uma sessão, com preparação e cenas narradas. É distinta da transcrição e pertence só a ele.
