@@ -1,0 +1,23 @@
+# Notas de Characters e Lore que não são termos, como listas de pendências e índices.
+# A lista é relida no início de cada transcrição. Uma regra por linha:
+#
+#   NPCs              a nota com esse título, em qualquer pasta
+#   Lore/Calendar     só a nota desse caminho
+#   Books/            tudo o que está em qualquer pasta com esse nome
+#   Lore/Zadash/      tudo o que está só nessa pasta
+#   Ida-*             o asterisco vale por qualquer texto
+#
+# Maiúsculas e minúsculas não fazem diferença. Linhas começadas por # são ignoradas.
+
+NPCS-TODO
+NPCs
+Calendar
+Cronologia
+Holy Days
+Resumo_Wildemount
+1 - Deidades
+Catálogo do Vagabundo Invulnerável
+Ida-1
+
+Characters/Dreams-Visions/
+Books/

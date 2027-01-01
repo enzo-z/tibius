@@ -48,7 +48,9 @@ class Term:
     `forms` has the canonical form in each language, "pt" and "en", or only "any" when
     the same name is used in both. `accepted` are other right names, such as a short
     one: they are recognized and stay as spoken. `ordinary_words` tells that the name is
-    also ordinary speech, such as "divergência". `note` is the note of the vault about it.
+    also ordinary speech, such as "divergência". `note` is the note of the vault about it:
+    its path from there, as the file is named. A source that is a note is "vault/" and
+    that path.
     """
 
     forms: dict[str, str]
@@ -70,8 +72,31 @@ class Reading:
 
 
 @dataclass(frozen=True)
+class Writing:
+    """A way to write a name, and who writes it so."""
+
+    text: str
+    sources: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Divergence:
+    """Writings of what may be one name, for Enzo to decide.
+
+    `in_use` is the one that replaces the others for now. Without it, each one stays as
+    spoken.
+    """
+
+    writings: tuple[Writing, ...]
+    in_use: str | None = None
+
+
+@dataclass(frozen=True)
 class Lexicon:
+    """`divergences` are the ones found on joining the sources."""
+
     terms: tuple[Term, ...]
+    divergences: tuple[Divergence, ...] = ()
 
     @classmethod
     def load(cls, path: Path = BASE_LEXICON) -> "Lexicon":
