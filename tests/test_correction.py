@@ -408,7 +408,7 @@ def test_there_is_no_report_before_the_transcription(make_core, recording):
             "Sorba",
         ),
         (terms(ZORBA | {"accepted": ["Sorba"]}), "Sorba"),  # right and wrong
-        (terms(ZORBA, ZORBA | {"forms": {"any": "sorba"}}), "sorba"),
+        (terms(ZORBA, ZORBA | {"forms": {"any": "sorba"}}), "Sorba"),
         (terms(ZORBA | {"accepted": "Zorbinha"}), "Zorba"),  # a text, not a list
         (terms(ZORBA | {"forms": {"any": None}}), "forms"),
         (terms(ZORBA | {"forms": {"any": " "}}), "forms"),
