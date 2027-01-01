@@ -104,6 +104,7 @@ class Queue:
             raise TibiusError("Escolha ao menos uma gravação.")
         item = Item(uuid.uuid4().hex, tuple(jobs))
         with self._changing():
+            _refuse_conflicts([job for i in (*self._items, item) for job in i.jobs])
             self._commit((*self._items, item), self._paused)
         return item
 
@@ -358,7 +359,7 @@ class Queue:
                 raise ValueError(content["format_version"])
             items = tuple(self._from_json(item) for item in content["items"])
             return items, _typed(content["paused"], bool)
-        except (KeyError, TypeError, ValueError) as error:
+        except (KeyError, TypeError, ValueError, TibiusError) as error:
             raise TibiusError(
                 f"Não foi possível ler a fila em {self._path}: o arquivo está danificado "
                 "ou é de outra versão da ferramenta. Ele não foi alterado. Para começar "
@@ -383,17 +384,29 @@ class Queue:
         )
 
     def _job_from_json(self, data: dict[str, Any]) -> Job:
-        participants = _typed(data["participants"], int, NoneType)
-        if participants is not None and participants < 1:
-            raise ValueError(participants)
         return self._core.job_for(
             Recording(**data["recording"] | {"path": Path(data["recording"]["path"])}),
             Excerpt(
                 _typed(data["excerpt"]["start"], int),
                 _typed(data["excerpt"]["end"], int),
             ),
-            participants,
+            _typed(data["participants"], int, NoneType),
         )
+
+
+def _refuse_conflicts(jobs: Sequence[Job]) -> None:
+    """The same excerpt has one folder, whose voices are of one number of participants.
+
+    With two, each would undo what the other did, and only the last could be published.
+    """
+    told: dict[Path, int | None] = {}
+    for job in jobs:
+        if told.setdefault(job.folder, job.participants) != job.participants:
+            raise TibiusError(
+                f"Este trecho de {job.recording.path.name} já está na fila com outro "
+                "número de participantes. Para trocar o número, cancele o item que está "
+                "na fila e adicione o trecho de novo; a transcrição será aproveitada."
+            )
 
 
 def _typed(value: Any, *types: type) -> Any:

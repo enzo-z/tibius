@@ -57,8 +57,8 @@ def _explaining_voices() -> Iterator[None]:
         raise
     except Exception as error:
         raise TibiusError(
-            "A separação das vozes falhou. O que já foi transcrito fica guardado e será "
-            "aproveitado quando você rodar de novo. "
+            "A separação das vozes falhou. As etapas já concluídas ficam guardadas e "
+            "serão aproveitadas quando você rodar de novo. "
             f"Detalhe: {type(error).__name__}: {error}"
         ) from error
 
@@ -95,8 +95,6 @@ class Core:
         preparing again is how an interrupted one is resumed. Another number of
         participants only redoes the voices.
         """
-        if participants is not None and participants < 1:
-            raise TibiusError("O número de participantes precisa ser 1 ou mais.")
         source = Recording.locate(recording)
         excerpt = Excerpt.parse(start, end, audio.read_duration(source.path))
         return self.job_for(source, excerpt, participants)
@@ -105,6 +103,8 @@ class Core:
         self, source: Recording, excerpt: Excerpt, participants: int | None = None
     ) -> Job:
         """The job of a recording and excerpt that were already checked."""
+        if participants is not None and participants < 1:
+            raise TibiusError("O número de participantes precisa ser 1 ou mais.")
         identity = f"{os.path.normcase(source.path)}|{excerpt.start}|{excerpt.end}"
         suffix = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:12]
         folder = self._work_dir / f"{source.path.stem[:40]}-{suffix}"

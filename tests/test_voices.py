@@ -50,6 +50,18 @@ def test_each_speech_has_a_voice_and_the_ones_in_a_row_are_grouped(make_core, re
     ]
 
 
+def test_speech_that_was_lost_is_marked_under_its_voice(make_core, record):
+    recording = record((31, 32, 1000), (33, 34, 2000), (35, 36, 2000))
+
+    assert body_of(make_core(ToneTranscriber(inaudible=(2,))), recording) == [
+        "**Voz 1**",
+        "**00:00:31** fala número 1",
+        "**Voz 2**",
+        "**00:00:33** _[inaudível até 00:00:34]_",
+        "**00:00:35** fala número 3",
+    ]
+
+
 def test_a_speech_whose_voice_cannot_be_told_is_marked_as_unknown(make_core, record):
     recording = record((31, 32, 1000), (33, 34, 2000), (35, 36, 3000))
 
@@ -220,6 +232,11 @@ def test_a_session_without_participants_is_refused(make_core, record, participan
         make_core().prepare(
             record(), start="00:30", end="01:00", participants=participants
         )
+
+    # and by whoever already has a recording that was checked
+    job = make_core().prepare(record())
+    with pytest.raises(TibiusError, match="participantes"):
+        make_core().job_for(job.recording, job.excerpt, participants)
 
 
 def test_voices_and_text_are_recognized_at_the_same_time(make_core, record):
@@ -491,7 +508,7 @@ def test_an_unexpected_failure_in_the_voices_is_explained(make_core, record, fai
 
     message = str(caught.value)
     assert "A separação das vozes falhou" in message
-    assert "O que já foi transcrito fica guardado" in message
+    assert "etapas já concluídas ficam guardadas" in message
     assert "tensor size" in message
     assert transcriber.calls == 1
 

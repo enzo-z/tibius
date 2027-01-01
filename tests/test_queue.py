@@ -597,6 +597,29 @@ def test_a_finished_item_can_still_be_published_after_reopening(
     assert "**Voz 1**" in core.publish(job).read_text(encoding="utf-8")
 
 
+def test_the_same_excerpt_is_not_queued_with_another_number_of_participants(
+    open_queue, engine, make_session
+):
+    """Both would write in the same folder, and only the last could be published."""
+    core, queue = open_queue(engine)
+    recording = make_session("Sessão 1")
+    with pytest.raises(TibiusError, match="outro número de participantes"):
+        queue.add([excerpt_of(core, recording, 4), excerpt_of(core, recording, 5)])
+    wrong = queue.add([excerpt_of(core, recording, participants=4)])
+    wait_until(lambda: states(queue) == [DONE])
+
+    with pytest.raises(TibiusError, match="Sessão 1.mp4.*cancele"):
+        queue.add([excerpt_of(core, recording, participants=5)])
+    assert queue.items[0].id == wrong.id
+    core.publish(wrong.jobs[0])
+
+    queue.cancel(wrong.id)
+    right = queue.add([excerpt_of(core, recording, participants=5)])
+    wait_until(lambda: states(queue) == [DONE])
+    core.publish(right.jobs[0])
+    assert log_of(engine) == ["início Sessão 1", "fim Sessão 1"]  # the text was reused
+
+
 def test_pausing_while_only_the_voices_are_missing_keeps_the_transcription(
     open_queue, engine, make_session, tmp_path
 ):
@@ -909,6 +932,20 @@ def test_a_failure_before_any_stage_points_to_the_recording_that_failed(
 
     [item] = queue.items
     assert (item.stage, item.current) == (None, 1)
+
+
+def test_an_unexpected_failure_in_the_voices_also_leaves_its_details(
+    open_queue, make_session
+):
+    core, queue = open_queue(diarizer=ToneDiarizer(failure=RuntimeError("boom")))
+
+    queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    wait_until(lambda: states(queue) == [FAILED])
+
+    assert "A separação das vozes falhou" in queue.items[0].error
+    text = (core.work_dir / "worker.log").read_text(encoding="utf-8")
+    assert "RuntimeError: boom" in text
+    assert "in diarize" in text
 
 
 def test_an_unexpected_failure_leaves_its_details_in_a_file(open_queue, make_session):

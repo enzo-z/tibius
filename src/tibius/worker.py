@@ -150,6 +150,8 @@ def main() -> None:
             )
         report(error=None)
     except TibiusError as error:
+        if error.__cause__:  # what the message only sums up
+            logging.getLogger(__name__).exception("A failure that was explained")
         report(error=str(error))
     except OSError as error:
         report(error=f"Falha ao ler ou gravar um arquivo: {error}")
