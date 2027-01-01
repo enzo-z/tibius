@@ -92,6 +92,39 @@ def test_an_attendance_that_makes_no_sense_is_refused(people, message):
         Session(37, **people)
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Ana\0",
+        "Ana\x1b[31m",
+        "\ud800",
+        "\u200b\u200d",  # takes no space on the screen
+        "...",
+        "A" * 81,
+    ],
+)
+def test_a_name_that_cannot_be_shown_is_refused_and_not_kept(tmp_path, name):
+    participants = Participants(tmp_path)
+
+    with pytest.raises(TibiusError, match="nome"):
+        participants.add(name)
+    with pytest.raises(TibiusError, match="nome"):
+        Session(37, present=("Beto",), guests=(name,))
+
+    assert participants.names == ()
+
+
+@pytest.mark.parametrize(
+    "name", ["A" * 80, "Zoë 2", "D'Ávila-Sá", "Ana \U0001f409", "美咲"]
+)
+def test_an_unusual_name_is_accepted_whole(tmp_path, name):
+    participants = Participants(tmp_path)
+
+    participants.add(name)
+
+    assert Participants(tmp_path).names == (name,)
+
+
 def test_the_usual_participants_are_kept_in_the_work_folder(tmp_path):
     participants = Participants(tmp_path / "trabalho")
     assert participants.names == ()

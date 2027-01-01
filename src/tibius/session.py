@@ -18,6 +18,9 @@ _DATES = (
 )
 
 
+_LONGEST_NAME = 80
+
+
 @dataclass(frozen=True)
 class Session:
     """Who was there is told by name: `present` and `absent` are usual participants."""
@@ -68,10 +71,20 @@ def parse_session_number(text: str) -> int:
 
 
 def clean_name(name: str) -> str:
-    """The name of a person without spare spaces."""
+    """The name of a person without spare spaces, refused if it could not be read."""
     cleaned = " ".join(name.split())
-    if not cleaned:
-        raise TibiusError("Escreva o nome da pessoa.")
+    if not any(character.isalnum() for character in cleaned):
+        raise TibiusError("Escreva o nome da pessoa, com ao menos uma letra.")
+    if any(unicodedata.category(character) in ("Cc", "Cs") for character in cleaned):
+        raise TibiusError(
+            f"O nome {ascii(cleaned)[:100]} tem caracteres que não aparecem na tela. "
+            "Apague-o e digite de novo."
+        )
+    if len(cleaned) > _LONGEST_NAME:
+        raise TibiusError(
+            f'O nome "{cleaned[:30]}…" tem {len(cleaned)} caracteres, e o máximo é '
+            f"{_LONGEST_NAME}. Encurte-o."
+        )
     return cleaned
 
 
