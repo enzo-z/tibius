@@ -161,7 +161,7 @@ class Queue:
         with self._changing():
             items = list(self._items)
             item = items.pop(self._position(item_id))
-            items.insert(max(position, 0), item)
+            items.insert(min(max(position, 0), len(items)), item)
             self._commit(tuple(items), self._paused)
 
     def requeue(self, item_id: str) -> None:

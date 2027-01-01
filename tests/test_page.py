@@ -8,12 +8,18 @@ import threading
 from pathlib import Path
 
 import pytest
-from support import ObservedTranscriber, ToneTranscriber, wait_until
+from support import (
+    ObservedTranscriber,
+    ToneTranscriber,
+    WindowsDouble,
+    wait_until,
+)
 
+from tibius import audio, processes
 from tibius.errors import TibiusError
 from tibius.file_window import split_choice
 from tibius.job_queue import Queue
-from tibius.page import Page
+from tibius.page import Page, own_hosts
 from tibius.participants import Participants
 
 
@@ -242,7 +248,7 @@ def test_the_page_tells_the_stage_and_the_recording_in_progress(
     assert [(step["name"], step["state"]) for step in first["steps"]] == [
         ("Extrair o áudio", "done"),
         ("Transcrever o áudio", "current"),
-        ("Separar as vozes", "pending"),
+        ("Separar as vozes", "alongside"),  # it runs together, and is told only later
         ("Juntar o texto e as vozes", "pending"),
         ("Corrigir os termos", "pending"),
         ("Montar o texto", "pending"),
@@ -257,9 +263,35 @@ def test_the_page_tells_the_stage_and_the_recording_in_progress(
     assert item["status"] == (
         "Na espera. Recomeça em “Transcrever o áudio”, gravação 1 de 2"
     )
+    steps = item["recordings"][0]["steps"]
+    assert [step["state"] for step in steps[:2]] == ["done", "stopped"]
     engine.hold.unlink()
     browser.do("/api/resume")
     wait_until(lambda: browser.item["state"] == "done")
+
+
+def test_the_page_tells_when_the_work_has_not_stopped_yet(
+    open_page, engine, make_session, monkeypatch
+):
+    windows = WindowsDouble()
+    monkeypatch.setattr(processes, "_kernel32", windows)
+    browser = open_page(engine)
+    engine.hold.touch()
+    browser.do("/api/items", **request_for(make_session("Session-37.mp4")))
+    wait_until(lambda: browser.item["status"].startswith("Transcrevendo"))
+    assert browser.state["pausing"] is False
+
+    windows.stuck = True
+    status, answer = browser.call("/api/pause", {})
+
+    assert status == 422
+    assert "não terminou" in answer["error"]
+    state = browser.state
+    assert (state["paused"], state["pausing"]) == (True, True)
+
+    windows.stuck = False
+    wait_until(lambda: not browser.state["pausing"])
+    assert browser.state["paused"] is True
 
 
 def test_items_are_moved_and_canceled(open_page, make_session):
@@ -272,6 +304,9 @@ def test_items_are_moved_and_canceled(open_page, make_session):
         for n in ("1", "2", "3")
     ]
 
+    browser.do("/api/items/move", id=ids[0], position=10**30)  # as far as it goes
+    assert [item["session"] for item in browser.state["items"]] == [2, 3, 1]
+    browser.do("/api/items/move", id=ids[0], position=-(10**30))
     browser.do("/api/items/move", id=ids[2], position=0)
     browser.do("/api/items/cancel", id=ids[0])
 
@@ -295,6 +330,8 @@ def test_a_failure_is_told_in_portuguese_and_can_be_tried_again(
     assert item["status"] == "Falhou em “Extrair o áudio”"
     assert f"Gravação não encontrada: {lost}" in item["error"]
     assert "disco está conectado" in item["error"]
+    steps = item["recordings"][0]["steps"]
+    assert [step["state"] for step in steps] == ["failed"] + ["pending"] * 5
 
     lost.with_name("fora.mp4").rename(lost)
     browser.do("/api/items/retry", id=item["id"])
@@ -350,6 +387,38 @@ def test_bad_timing_tells_which_recording_it_is_about(
     assert browser.state["items"] == []
 
 
+@pytest.mark.parametrize(
+    ("start", "end", "side"),
+    [
+        ("meia hora", "", "start"),
+        ("00:10", "99", "end"),
+        ("00:45", "00:30", "end"),
+        ("", "00:09:00", "end"),
+        ("00:09:00", "", "start"),
+    ],
+)
+def test_bad_timing_tells_which_field_to_correct(
+    open_page, make_session, start, end, side
+):
+    browser = open_page()
+    request = request_for(make_session("boa.mp4"))
+    bad = make_session("ruim.mp4")
+    request["recordings"].append({"path": str(bad), "start": start, "end": end})
+
+    _, answer = browser.call("/api/items", request)
+
+    assert answer["field"] == {"recording": 1, "side": side}
+
+
+def test_a_recording_that_was_lost_is_not_blamed_on_the_timing(open_page, tmp_path):
+    browser = open_page()
+
+    _, answer = browser.call("/api/items", request_for(tmp_path / "sumiu.mp4"))
+
+    assert "Gravação não encontrada" in answer["error"]
+    assert "field" not in answer
+
+
 def test_the_file_window_holds_neither_the_page_nor_the_queue(
     open_page, window, make_session
 ):
@@ -370,6 +439,42 @@ def test_the_file_window_holds_neither_the_page_nor_the_queue(
     [one] = browser.call("/api/choice")[1]["recordings"]
     assert one["name"] == "outra.mp4"
     assert window.opened == 1
+
+
+def test_a_reading_that_does_not_end_is_given_up_from_the_page(
+    open_page, window, make_session, monkeypatch
+):
+    release = threading.Event()
+    monkeypatch.setattr(audio, "read_duration", lambda path: release.wait(30) and 1.0)
+    browser = open_page()
+    window.closed.clear()
+    chosen = browser.do("/api/choice")["id"]
+    assert browser.call("/api/choice")[1]["reading"] is False
+    window.files = [make_session("presa.mp4")]
+    window.closed.set()
+    wait_until(lambda: browser.call("/api/choice")[1]["reading"])
+
+    browser.do("/api/choice/give-up", id=chosen)
+
+    answer = browser.call("/api/choice")[1]
+    assert (answer["open"], answer["reading"]) == (False, False)
+    assert "não terminou" in answer["recordings"][0]["error"]
+    release.set()
+
+
+def test_a_name_that_no_text_can_hold_does_not_take_the_choice_down(
+    open_page, window, make_session
+):
+    browser = open_page()
+    strange = make_session("Session-37.mp4")
+    strange = strange.rename(strange.with_name("Session-\ud800.mp4"))
+    window.files = [strange, make_session("boa.mp4")]
+
+    good, bad = browser.choose()["recordings"]
+
+    assert (good["name"], good["error"]) == ("boa.mp4", None)
+    assert bad["path"] == str(strange)
+    assert "Renomeie" in bad["error"]
 
 
 def test_what_goes_wrong_in_the_file_window_is_told(open_page, window, make_session):
@@ -574,6 +679,7 @@ def test_an_unexpected_failure_is_explained_and_the_page_goes_on(
 
     assert status == 500
     assert "ZeroDivisionError" in answer["error"]
+    assert "Tente de novo" in answer["error"]
     assert browser.state["items"] == []
 
 
@@ -597,6 +703,11 @@ def test_every_file_of_the_page_is_served_from_this_machine(open_page):
         assert body
 
 
+def test_the_browser_leaves_the_usual_port_out_of_the_address():
+    assert set(own_hosts(8765)) == {"127.0.0.1:8765", "localhost:8765"}
+    assert {"127.0.0.1", "localhost"} <= set(own_hosts(80))
+
+
 def test_two_pages_do_not_share_a_port(open_page, make_core, window):
     browser = open_page()
 
@@ -604,7 +715,9 @@ def test_two_pages_do_not_share_a_port(open_page, make_core, window):
         Page(browser.page.core, None, None, window, port=browser.page.port)
 
 
-def test_an_engine_error_with_markup_stays_as_text(open_page, make_session):
+def test_an_engine_error_with_markup_goes_as_data_that_no_browser_shows_as_a_page(
+    open_page, make_session
+):
     browser = open_page(ToneTranscriber(failure=TibiusError("<img src=x>")))
     browser.do("/api/items", **request_for(make_session("Session-37.mp4")))
     wait_until(lambda: browser.item["state"] == "failed")

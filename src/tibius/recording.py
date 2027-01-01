@@ -31,6 +31,14 @@ class Recording:
         return cls(path, status.st_size, status.st_mtime_ns)
 
 
+class ExcerptError(TibiusError):
+    """The `side` of the excerpt, `start` or `end`, is what has to be corrected."""
+
+    def __init__(self, message: str, side: str):
+        super().__init__(message)
+        self.side = side
+
+
 @dataclass(frozen=True)
 class Excerpt:
     """An interval in whole seconds, counted from the beginning of the recording."""
@@ -42,26 +50,36 @@ class Excerpt:
     def parse(cls, start: str | None, end: str | None, duration: float) -> "Excerpt":
         """Without a start or an end, that side goes as far as the recording does."""
         excerpt = cls(
-            0 if start is None else parse_timestamp(start),
+            0 if start is None else _parse_side(start, "start"),
             # rounded up, or the last instants would be left out
-            math.ceil(duration) if end is None else parse_timestamp(end),
+            math.ceil(duration) if end is None else _parse_side(end, "end"),
         )
         if end is None and excerpt.end <= excerpt.start:
-            raise TibiusError(
+            raise ExcerptError(
                 f"O trecho começa em {format_timestamp(excerpt.start)}, mas o áudio da "
-                f"gravação termina em {format_timestamp(duration)}."
+                f"gravação termina em {format_timestamp(duration)}.",
+                side="start",
             )
         if excerpt.end <= excerpt.start:
-            raise TibiusError(
+            raise ExcerptError(
                 f"O fim do trecho ({format_timestamp(excerpt.end)}) precisa vir depois "
-                f"do início ({format_timestamp(excerpt.start)})."
+                f"do início ({format_timestamp(excerpt.start)}).",
+                side="end",
             )
         if end is not None and excerpt.end > duration:
-            raise TibiusError(
+            raise ExcerptError(
                 f"O trecho vai até {format_timestamp(excerpt.end)}, mas o áudio da "
-                f"gravação termina em {format_timestamp(duration)}."
+                f"gravação termina em {format_timestamp(duration)}.",
+                side="end",
             )
         return excerpt
+
+
+def _parse_side(text: str, side: str) -> int:
+    try:
+        return parse_timestamp(text)
+    except TibiusError as error:
+        raise ExcerptError(str(error), side) from error
 
 
 def parse_timestamp(text: str) -> int:

@@ -13,6 +13,7 @@ import socket
 import sys
 import threading
 from collections.abc import Callable
+from http.client import HTTP_PORT
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
@@ -27,11 +28,12 @@ from tibius.core import (
     JUNCTION,
     TRANSCRIPTION,
     Core,
+    Job,
 )
 from tibius.errors import TibiusError
 from tibius.job_queue import DONE, FAILED, RUNNING, WAITING, Item, Queue
 from tibius.participants import Participants
-from tibius.recording import format_timestamp
+from tibius.recording import ExcerptError, format_timestamp
 from tibius.session import Session, clean_name, parse_session_number, suggest_session
 
 _logger = logging.getLogger(__name__)
@@ -131,6 +133,21 @@ class _Server(ThreadingHTTPServer):
         _logger.debug("A connection was lost", exc_info=sys.exception())
 
 
+def own_hosts(port: int) -> tuple[str, ...]:
+    """How a browser may name this page. It leaves out the port that is usual for HTTP."""
+    names = (_ADDRESS, "localhost")
+    usual = names if port == HTTP_PORT else ()
+    return (*(f"{name}:{port}" for name in names), *usual)
+
+
+class _WrongField(TibiusError):
+    """What to correct is in one field of the request, which the page can point to."""
+
+    def __init__(self, message: str, recording: int, side: str):
+        super().__init__(message)
+        self.field = {"recording": recording, "side": side}
+
+
 class _Refused(Exception):
     """A request that the page itself never makes."""
 
@@ -155,11 +172,16 @@ class _Handler(BaseHTTPRequestHandler):
             kind, body = act()
         except _Refused as refusal:
             status, body = refusal.status, _json({"error": str(refusal)})
+        except _WrongField as error:
+            status, body = 422, _json({"error": str(error), "field": error.field})
         except TibiusError as error:
             status, body = 422, _json({"error": str(error)})
         except Exception as error:
             _logger.exception("Could not answer %s", self.path)
-            message = f"Falha inesperada: {type(error).__name__}: {error}"
+            message = (
+                "Falha inesperada. Tente de novo; se continuar, feche a ferramenta e "
+                f"abra-a de novo. Detalhe: {type(error).__name__}: {error}"
+            )
             status, body = 500, _json({"error": message})
         self.send_response(status)
         self.send_header("Content-Type", kind)
@@ -200,14 +222,10 @@ class _Handler(BaseHTTPRequestHandler):
         return "application/json", _json(answer or {})
 
     def _refuse_other_sites(self) -> None:
-        port = self.server.server_address[1]
         hosts = self.headers.get_all("Host", [])
         # A site can make its own name lead to this machine, but not change what the
         # browser says the name is.
-        known = len(hosts) == 1 and hosts[0] in (
-            f"{_ADDRESS}:{port}",
-            f"localhost:{port}",
-        )
+        known = len(hosts) == 1 and hosts[0] in own_hosts(self.server.page.port)
         origins = self.headers.get_all("Origin", [])
         own = known and all(origin == f"http://{hosts[0]}" for origin in origins)
         sent_by = self.headers.get("Sec-Fetch-Site", "none")
@@ -264,15 +282,20 @@ def _add_item(page: Page, content: _Content) -> dict[str, Any]:
         ),
     )
     use_claude = content.get("use_claude", bool)
-    jobs = [_prepare(page, recording, session) for recording in recordings]
+    jobs = [
+        _prepare(page, recording, position, session)
+        for position, recording in enumerate(recordings)
+    ]
     return {"id": page.queue.add(jobs, session, use_claude).id}
 
 
-def _prepare(page: Page, recording: _Content, session: Session):
+def _prepare(page: Page, recording: _Content, position: int, session: Session) -> Job:
     path = Path(recording.get("path", str))
     start, end = (recording.get(side, str).strip() for side in ("start", "end"))
     try:
         return page.core.prepare(path, start or None, end or None, session.participants)
+    except ExcerptError as error:
+        raise _WrongField(f"{path.name}: {error}", position, error.side) from error
     except TibiusError as error:
         raise TibiusError(f"{path.name}: {error}") from error
 
@@ -294,6 +317,9 @@ def _suggest(page: Page, content: _Content) -> dict[str, Any]:
 
 _ACTIONS: dict[str, Callable[[Page, _Content], dict[str, Any] | None]] = {
     "/api/choice": lambda page, _: {"id": page.chooser.open().id},
+    "/api/choice/give-up": lambda page, content: page.chooser.give_up(
+        content.get("id", str)
+    ),
     "/api/suggestion": _suggest,
     "/api/participants/add": _add_participant,
     "/api/participants/remove": _remove_participant,
@@ -329,6 +355,7 @@ def _choice(page: Page) -> dict[str, Any]:
     return {
         "id": choice.id,
         "open": choice.open,
+        "reading": choice.reading,
         "error": choice.error,
         "recordings": [
             {
@@ -393,19 +420,20 @@ def _steps(item: Item, position: int) -> list[dict[str, str]]:
         reached = len(stages)
     elif at_work:
         reached = stages.index(item.stage)
-    now = {RUNNING: "current", FAILED: "failed", WAITING: "stopped"}.get(item.state)
+    states = ["done"] * reached + ["pending"] * (len(stages) - reached)
+    if at_work:
+        now = {RUNNING: "current", FAILED: "failed", WAITING: "stopped"}
+        states[reached] = now[item.state]
+        if item.stage == TRANSCRIPTION:
+            # The core does both at once and tells only this one, so whether the voices
+            # are done is not known here.
+            states[stages.index(DIARIZATION)] = "alongside"
     return [
-        {
-            "name": _STAGES[stage][0],
-            "state": "done"
-            if number < reached
-            else now
-            if at_work and number == reached
-            else "pending",
-        }
-        for number, stage in enumerate(stages)
+        {"name": _STAGES[stage][0], "state": state}
+        for stage, state in zip(stages, states, strict=True)
     ]
 
 
 def _json(content: dict[str, Any]) -> bytes:
-    return json.dumps(content, ensure_ascii=False).encode("utf-8")
+    # escaped, because Windows accepts file names that UTF-8 cannot hold
+    return json.dumps(content).encode("ascii")
