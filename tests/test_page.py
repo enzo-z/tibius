@@ -264,7 +264,8 @@ def test_the_page_tells_the_stage_and_the_recording_in_progress(
         "Na espera. Recomeça em “Transcrever o áudio”, gravação 1 de 2"
     )
     steps = item["recordings"][0]["steps"]
-    assert [step["state"] for step in steps[:2]] == ["done", "stopped"]
+    # nothing is under way any more, not even beside the transcription
+    assert [step["state"] for step in steps] == ["done", "stopped"] + ["pending"] * 4
     engine.hold.unlink()
     browser.do("/api/resume")
     wait_until(lambda: browser.item["state"] == "done")
@@ -273,6 +274,18 @@ def test_the_page_tells_the_stage_and_the_recording_in_progress(
 def test_the_page_tells_when_the_work_has_not_stopped_yet(
     open_page, engine, make_session, monkeypatch
 ):
+def test_a_failed_transcription_has_nothing_under_way_beside_it(
+    open_page, make_session
+):
+    browser = open_page(ToneTranscriber(failure=TibiusError("sem memória")))
+    browser.do("/api/items", **request_for(make_session("Session-37.mp4")))
+    wait_until(lambda: browser.item["state"] == "failed")
+
+    steps = browser.item["recordings"][0]["steps"]
+
+    assert [step["state"] for step in steps] == ["done", "failed"] + ["pending"] * 4
+
+
     windows = WindowsDouble()
     monkeypatch.setattr(processes, "_kernel32", windows)
     browser = open_page(engine)

@@ -425,7 +425,7 @@ def _steps(item: Item, position: int) -> list[dict[str, str]]:
     if at_work:
         now = {RUNNING: "current", FAILED: "failed", WAITING: "stopped"}
         states[reached] = now[item.state]
-        if item.stage == TRANSCRIPTION:
+        if item.state == RUNNING and item.stage == TRANSCRIPTION:
             # The core does both at once and tells only this one, so whether the voices
             # are done is not known here.
             states[stages.index(DIARIZATION)] = "alongside"
