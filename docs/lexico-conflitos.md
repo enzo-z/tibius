@@ -19,7 +19,7 @@ Dicionários: **campanha** é `transcriber/dicionarios_campanha`; **wildemount A
 
 Os títulos das notas de `Characters` e `Lore` são relidos a cada transcrição, e o comando lista no fim os que divergem das outras fontes. Esta página não repete essa lista. Enquanto não houver decisão:
 
-- **Muda só acento, sinal, letra dobrada ou "m" e "n" no fim de uma palavra:** é o mesmo nome, e vale o título. Se um dicionário já tinha o título como erro, as duas grafias ficam como foram ditas.
+- **Muda só acento, sinal, letra dobrada ou "m" e "n" no fim de uma palavra:** é o mesmo nome, e vale o título, menos sobre uma decisão do Enzo. Se duas notas divergem assim, vale a que já está como no léxico ou, sem ela, a primeira em ordem de pasta. Números, como em "Otto I" e "Otto II", são nomes diferentes. Se um dicionário já tinha o título como erro, as duas grafias ficam como foram ditas.
 - **Muda só hífen, "_" ou palavras coladas:** é mania de nome de arquivo, e vale o léxico. Se só a caixa muda, também vale o léxico, e nem é listado.
 - **Muda uma letra:** podem ser duas pessoas, como "Lillian Seelie" e "Cillian Seelie". Cada nome fica como foi dito.
 - **Há no título uma palavra que o Enzo já decidiu trocar:** a decisão vale dentro dele. "Família Zentorin" vira "Família Zentarin".

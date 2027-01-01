@@ -440,6 +440,10 @@ def test_a_replacement_by_the_title_tells_the_note(
         ("Shadycreek-Run", "Shadycreek Run", ["Shadycreek-Run"]),
         # the dictionaries have it as a variant
         ("Yuanti", "Yuan-ti", ["Yuanti"]),
+        # only what is in the name counts, and not what describes it
+        ("Kord,_o_Stormlord", "Kord", []),
+        ("Darktow_(Revelia)", "Darktow", []),
+        ("Shadycreek_Run,_a_Vila", "Shadycreek Run", ["Shadycreek_Run"]),
     ],
 )
 def test_how_a_file_is_named_does_not_change_the_form(
@@ -527,7 +531,9 @@ def test_a_form_that_is_also_of_another_term_stays_right(
 
     assert corrected(core, recording) == ["Zorba e Zórba"]
     path = "vault/Characters/Zórba.md"
-    assert listed(core.read_lexicon()) == [([("Zórba", path), ("Zorba", OLD)], None)]
+    lexicon = core.read_lexicon()
+    assert listed(lexicon) == [([("Zórba", path), ("Zorba", OLD)], None)]
+    assert lexicon.readings("Zorba") == []
 
 
 def test_the_article_stays_as_it_is_in_the_form(
@@ -540,14 +546,32 @@ def test_the_article_stays_as_it_is_in_the_form(
     assert corrected(core, recording) == ["vi o Zorbellino"]
 
 
-def test_a_title_with_an_article_is_listed_once(make_core, vault, lexicon_of):
-    add_note(vault, "Characters/O Sorba.md")
+@pytest.mark.parametrize(
+    ("known", "title", "written", "in_use"),
+    [
+        (("Zorba", "Sorba"), "O Sorba", "O Sorba", None),
+        (("Zor-ba", "Zorba"), "O Zorba", "Zorba", "Zor-ba"),
+        # the correction replaces the name together with the article of the form
+        (("o Zorba",), "Zorbba", "o Zorbba", "o Zorbba"),
+    ],
+)
+def test_a_title_with_an_article_is_listed_once(
+    make_core, vault, lexicon_of, known, title, written, in_use
+):
+    add_note(vault, f"Characters/{title}.md")
 
-    lexicon = make_core(lexicon=lexicon_of(old_term("Zorba", "Sorba"))).read_lexicon()
+    lexicon = make_core(lexicon=lexicon_of(old_term(*known))).read_lexicon()
 
     assert listed(lexicon) == [
-        ([("O Sorba", "vault/Characters/O Sorba.md"), ("Zorba", OLD)], None)
+        ([(written, f"vault/Characters/{title}.md"), (known[0], OLD)], in_use)
     ]
+
+
+@pytest.mark.parametrize("title", ["Zorbelino (Zorbelina)", "Torre_Torta"])
+def test_a_note_does_not_diverge_from_itself(make_core, vault, title):
+    add_note(vault, f"Lore/{title}.md")
+
+    assert listed(make_core().read_lexicon()) == []
 
 
 def test_the_sources_of_a_form_start_with_the_note_that_changed_it(
@@ -581,6 +605,66 @@ def test_a_refused_title_is_replaced_by_who_decided_the_form(
     )
 
 
+@pytest.mark.parametrize(
+    ("notes", "form"),
+    [
+        (["Characters/Siif Duthar", "Lore/Siif Duthar"], "Siff Duthar"),
+        (["Lore/Siff Duthar", "Lore/Lugares/Siif Duthar"], "Siff Duthar"),
+        (["Characters/Costa Selvagen", "Lore/Costa Selvagen"], "Costa Selvagem"),
+        (["Lore/A/ShadycreekRun", "Lore/B/ShadycreekRun"], "Shadycreek Run"),
+        # a name in parentheses does not undo it either
+        (["Lore/Siif Duthar", "Lore/Torre Torta (Siif Duthar)"], "Siff Duthar"),
+        (["Lore/Siff Duthar (Siif Duthar)"], "Siff Duthar"),
+    ],
+)
+def test_no_number_of_notes_makes_a_refused_title_right(
+    make_core, recording, vault, notes, form
+):
+    for note in notes:
+        add_note(vault, f"{note}.md")
+    title = re.split(r"[/(]", notes[-1].rstrip(")"))[-1]
+    core = make_core(ScriptedTranscriber(title, form))
+
+    assert corrected(core, recording) == [form, form]
+    lexicon = core.read_lexicon()
+    assert term_named(lexicon, form).note == f"{notes[0]}.md"
+    assert [([text for text, *_ in names], use) for names, use in listed(lexicon)] == [
+        ([title, form], form)
+    ]
+
+
+def test_the_first_note_chooses_how_a_name_is_written(
+    make_core, recording, vault, lexicon_of
+):
+    """Three spellings of one name, and the dictionary has the third one as an error."""
+    for note in ("Characters/Zórba", "Lore/Zorbba", "Lore/Zorrba"):
+        add_note(vault, f"{note}.md")
+    core = make_core(
+        ScriptedTranscriber("Zorba, Zórba, Zorbba, Zorrba"),
+        lexicon=lexicon_of(old_term("Zorba", "Zorrba")),
+    )
+
+    assert corrected(core, recording) == ["Zórba, Zórba, Zórba, Zórba"]
+    lexicon = core.read_lexicon()
+    assert term_named(lexicon, "Zórba").note == "Characters/Zórba.md"
+    assert {use for _, use in listed(lexicon)} == {"Zórba"}
+
+
+@pytest.mark.parametrize(
+    "names", [("Torre 1", "Torre 11"), ("Rei Otto I", "Rei Otto II", "Rei Otto III")]
+)
+def test_names_with_different_numbers_are_different(make_core, recording, vault, names):
+    for name in names:
+        add_note(vault, f"Characters/{name}.md")
+    core = make_core(ScriptedTranscriber(*names))
+
+    assert corrected(core, recording) == list(names)
+    lexicon = core.read_lexicon()
+    for name in names:
+        assert term_named(lexicon, name).note == f"Characters/{name}.md"
+    assert listed(lexicon) == []
+
+
 def test_two_notes_that_write_a_name_differently_are_listed(
     make_core, vault, lexicon_of
 ):
@@ -595,10 +679,10 @@ def test_two_notes_that_write_a_name_differently_are_listed(
                 ("Zorbellino", "vault/Lore/Zorbellino.md"),
                 ("Zorbelino", "vault/Characters/Zorbelino.md"),
             ],
-            None,
+            "Zorbelino",
         )
     ]
-    assert term_named(lexicon, "Zorbellino").note == "Lore/Zorbellino.md"
+    assert term_named(lexicon, "Zorbelino").note == "Characters/Zorbelino.md"
 
 
 def test_names_that_only_look_alike_are_not_listed(make_core, vault, lexicon_of):
@@ -657,6 +741,18 @@ def test_the_title_takes_a_name_from_a_doubt_enzo_did_not_decide(
     ]
 
 
+def test_the_name_of_a_file_is_replaced_by_its_own_term(
+    make_core, recording, vault, lexicon_of
+):
+    """And not by the one that only an accent tells apart, which it was a doubt for."""
+    doubt = {"lang": "any", "sources": [OLD], "ambiguous": True}
+    known = old_term("Torre Sórba") | {"variants": {"Torre Sorba": doubt}}
+    add_note(vault, "Lore/Torre_Sorba.md")
+    core = make_core(ScriptedTranscriber("Torre_Sorba"), lexicon=lexicon_of(known))
+
+    assert corrected(core, recording) == ["Torre Sorba"]
+
+
 def test_a_variant_of_a_term_decided_by_enzo_is_decided(
     make_core, recording, vault, lexicon_of
 ):
@@ -695,6 +791,21 @@ def test_a_decision_of_enzo_is_also_valid_inside_a_title(
     assert [variant.text for variant in term.variants] == [title]
     assert ([title, form], form) in [
         ([text for text, *_ in names], use) for names, use in listed(lexicon)
+    ]
+
+
+def test_a_title_with_a_decided_word_may_also_spell_the_rest_otherwise(
+    make_core, recording, vault
+):
+    """Enzo decided that "Killian" is "Cillian", and the first note writes "Seelie"."""
+    add_note(vault, "Characters/Cillian Seelie.md")
+    add_note(vault, "Lore/Killian Seeliee.md")
+    core = make_core(ScriptedTranscriber("Killian Seeliee e Cillian Seeliee"))
+
+    assert corrected(core, recording) == ["Cillian Seelie e Cillian Seelie"]
+    assert (["Killian Seeliee", "Cillian Seelie"], "Cillian Seelie") in [
+        ([text for text, *_ in names], use)
+        for names, use in listed(core.read_lexicon())
     ]
 
 
@@ -744,6 +855,68 @@ def test_a_note_named_as_a_variant_of_a_term_with_its_own_note_is_another_term(
     assert term_named(lexicon, "Belkian").note == "Characters/Belkian.md"
 
 
+def test_a_title_is_in_the_order_of_the_name_enzo_decided(make_core, recording, vault):
+    """ "Belkin" is "Belkian", whose own note goes before the one of "Belkyan"."""
+    add_note(vault, "Characters/A/Belkyan.md")
+    add_note(vault, "Characters/B/Belkin.md")
+    core = make_core(ScriptedTranscriber("Belkin, Belkian e Belkyan"))
+
+    assert corrected(core, recording) == ["Belkian, Belkian e Belkyan"]
+    lexicon = core.read_lexicon()
+    assert term_named(lexicon, "Belkian").note == "Characters/B/Belkin.md"
+    assert ([["Belkin", "Belkian"], "Belkian"]) in [
+        [[text for text, *_ in names], use] for names, use in listed(lexicon)
+    ]
+
+
+def test_a_note_named_as_the_form_goes_before_a_misspelled_one(make_core, vault):
+    add_note(vault, "Characters/A/Belkin.md")
+    add_note(vault, "Characters/B/Belkian.md")
+
+    term = term_named(make_core().read_lexicon(), "Belkian")
+
+    assert term.note == "Characters/B/Belkian.md"
+
+
+def test_what_is_listed_is_what_the_correction_does_at_the_end(make_core, vault):
+    """Each title, when joined, met a form that a later one changed."""
+    add_note(vault, "Characters/A/Fulano (Belkin).md")
+    add_note(vault, "Characters/B/Belkyan.md")
+
+    lexicon = make_core().read_lexicon()
+
+    note = "vault/Characters/A/Fulano (Belkin).md"
+    campaign = "transcriber/dicionarios_campanha"
+    assert ([("Belkin", note), ("Belkyan", "enzo", campaign)], "Belkyan") in listed(
+        lexicon
+    )
+
+
+def test_a_title_is_compared_with_what_the_others_became(make_core, vault):
+    """The dictionaries have "Belkyan" as "Belkian", which the first note rewrote."""
+    add_note(vault, "Characters/A/Bélkian.md")
+    add_note(vault, "Characters/B/Belkyan.md")
+    campaign = "transcriber/dicionarios_campanha"
+    first, second = "vault/Characters/A/Bélkian.md", "vault/Characters/B/Belkyan.md"
+
+    assert listed(make_core().read_lexicon()) == [
+        ([("Bélkian", first), ("Belkian", campaign)], "Bélkian"),
+        ([("Belkyan", second), ("Bélkian", first, campaign)], None),
+    ]
+
+
+def test_what_became_equal_but_for_the_case_is_not_listed(make_core, vault):
+    """Both notes use a name that the dictionaries have as an error."""
+    add_note(vault, "Characters/Fulano (EISELCROS).md")
+    add_note(vault, "Lore/Os Eiselcros.md")
+
+    pairs = [names for names, _ in listed(make_core().read_lexicon())]
+
+    assert [[text for text, *_ in names] for names in pairs] == [
+        ["Eiselcros", "Eiselcross"]
+    ]
+
+
 def test_a_title_without_accents_does_not_change_ordinary_speech(
     make_core, recording, vault
 ):
@@ -773,6 +946,7 @@ def decided_names():
 @pytest.mark.parametrize("misspelled", [False, True])
 def test_no_title_undoes_a_decision_of_enzo(make_core, recording, vault, misspelled):
     """Whoever registers a decision must also mark it in the lexicon."""
+    (vault / "Lore" / "Cobalt Soul.md").unlink()  # it would protect its own term
     names = decided_names()
     assert {"Belkin", "Caio", "Clovis Concord", "Plano Astral"} <= set(names)
     assert len(names) >= 50  # counted by hand: one less would be a lost decision
@@ -780,12 +954,14 @@ def test_no_title_undoes_a_decision_of_enzo(make_core, recording, vault, misspel
     before = core.correction_report(finished_job(core, recording))
 
     if misspelled:
-        # a doubled letter is the same name in another spelling
+        # a doubled letter is the same name in another spelling, if it is not the last
         doubts = [doubt.original for doubt in before.doubts]
         right = [n for n, text in zip(names, before.texts, strict=True) if n == text]
-        names = [name + name[-1] for name in right if name not in doubts]
+        right = [name for name in right if name not in doubts] + ["Imperaescura"]
+        names = [name[:2] + name[1:] for name in right]
         assert len(names) >= 20
     for name in names:
+        add_note(vault, f"Characters/{name}.md")
         add_note(vault, f"Lore/{name}.md")
 
     after = core.correction_report(finished_job(core, recording))
@@ -816,6 +992,38 @@ def test_no_title_leaves_a_name_right_and_wrong(make_core, vault):
 
     variants = [v.text for term in lexicon.terms for v in term.variants]
     assert [name for name in variants if lexicon.knows(name)] == []
+
+
+def test_every_divergence_tells_what_the_correction_does(make_core, recording, vault):
+    """With many notes, which also change what the ones before them became."""
+    base = Lexicon.load()
+    decided = [t for t in base.terms if "enzo" in t.sources]
+    right = [n for t in (*decided, *base.terms[::12]) for n in t.forms.values()]
+    wrong = [v.text for t in base.terms for v in t.variants]
+    some = [*right, *wrong[::6], *decided_names()]
+    for position, (name, other) in enumerate(zip(some, reversed(some), strict=True)):
+        doubled = name[:2] + name[1:]
+        for folder in ("Characters", "Lore"):
+            add_note(vault, f"{folder}/{position}/{name}.md")
+            add_note(vault, f"{folder}/{position}/{doubled}.md")
+        add_note(vault, f"Lore/{position}/O_{name.replace(' ', '_')},_o_Breve.md")
+        add_note(vault, f"Lore/{position}/{other} ({doubled}).md")
+        add_note(vault, f"Lore/{position}/Casa {name}.md")
+    lexicon = make_core().read_lexicon()
+    written = [(w.text, d.in_use) for d in lexicon.divergences for w in d.writings]
+    assert len(written) >= 200
+
+    core = make_core(ScriptedTranscriber(*[text for text, _ in written]))
+    texts = corrected(core, recording)
+    assert [(text, now) for (text, _), now in zip(written, texts, strict=True)] == [
+        (text, in_use or text) for text, in_use in written
+    ]
+    for term in decided:
+        assert [t.forms for t in lexicon.terms if set(t.names) & set(term.names)] == [
+            term.forms
+        ]
+    marked = [v.text for t in base.terms for v in t.variants if "enzo" in v.sources]
+    assert [name for name in marked if not lexicon.readings(name)] == []
 
 
 def notes_of(core):
