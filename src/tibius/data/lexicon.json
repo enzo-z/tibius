@@ -504,7 +504,7 @@
     {"forms": {"any": "Firbolg"}, "category": "rule", "variants": {"Firbog": {"lang": "any", "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]}}, "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]},
     {"forms": {"pt": "Golias", "en": "Goliath"}, "category": "rule", "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]},
     {"forms": {"any": "Triton"}, "category": "rule", "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]},
-    {"forms": {"any": "Tortle"}, "category": "rule", "variants": {"Torto": {"lang": "any", "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"], "ambiguous": true}}, "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]},
+    {"forms": {"any": "Tortle"}, "category": "rule", "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]},
     {"forms": {"any": "Lizardfolk"}, "category": "rule", "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]},
     {"forms": {"any": "Yuan-ti"}, "category": "rule", "variants": {"Yuan Ti": {"lang": "any", "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]}, "Yuanti": {"lang": "any", "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]}}, "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]},
     {"forms": {"any": "Genasi"}, "category": "rule", "variants": {"Genase": {"lang": "any", "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]}}, "sources": ["tibius-main/dicionario_dnd", "transcriber/dicionario_dnd"]},
