@@ -15,10 +15,12 @@ from tibius.engines import Diarizer, Segment, Transcriber, Turn
 from tibius.errors import TibiusError
 from tibius.files import digest, replacing
 from tibius.lexicon import Lexicon
+from tibius.lexicon_union import with_notes
 from tibius.note import note_name, render_note
 from tibius.publisher import Publisher
 from tibius.recording import Excerpt, Recording
 from tibius.side_by_side import run_side_by_side
+from tibius.vault_notes import EXCLUDED_NOTES, read_notes
 from tibius.voices import RULE, Speech, join_voices
 
 EXTRACTION = "extraction"
@@ -74,17 +76,24 @@ class Core:
         transcriber: Transcriber,
         diarizer: Diarizer,
         lexicon: Lexicon | None = None,
+        excluded_notes: Path = EXCLUDED_NOTES,
     ):
         publisher.check_work_folder(work_dir)
         self._work_dir = work_dir
         self._publisher = publisher
         self._transcriber = transcriber
         self._diarizer = diarizer
-        self._lexicon = lexicon or Lexicon.load()
+        self._base_lexicon = lexicon or Lexicon.load()
+        self._excluded_notes = excluded_notes
 
     @property
     def work_dir(self) -> Path:
         return self._work_dir
+
+    def read_lexicon(self) -> Lexicon:
+        """Every source joined, with the notes as they are in the vault right now."""
+        notes = read_notes(self._publisher.vault, self._excluded_notes)
+        return with_notes(self._base_lexicon, notes)
 
     def prepare(
         self,
@@ -115,12 +124,16 @@ class Core:
         folder = self._work_dir / f"{source.path.stem[:40]}-{suffix}"
         return Job(source, excerpt, folder, participants)
 
-    def run(self, job: Job, on_stage: Callable[[str], None] = lambda _: None) -> None:
+    def run(
+        self, job: Job, on_stage: Callable[[str], None] = lambda _: None
+    ) -> Lexicon:
         """Do the stages that are still missing, up to the text of the note.
 
+        Returns the lexicon that was used, as the notes of the vault were at the start.
         `on_stage` is told each stage that is about to be done, not the ones reused.
         """
         self._publisher.check_work_folder(job.folder)
+        lexicon = self.read_lexicon()
         job.folder.mkdir(parents=True, exist_ok=True)
         if not job.checkpoints.load(DIARIZATION, self._diarization_origin(job)):
             with _explaining_voices():
@@ -128,8 +141,9 @@ class Core:
         self._extract(job, on_stage)
         self._recognize(job, on_stage)
         self._join(job, on_stage)
-        self._correct(job, on_stage)
+        self._correct(job, lexicon, on_stage)
         self._assemble(job, on_stage)
+        return lexicon
 
     def publish(self, job: Job) -> Path:
         """Write the note of a finished job to the vault and return its path."""
@@ -271,13 +285,15 @@ class Core:
         output = {"speeches": [asdict(speech) for speech in speeches]}
         job.checkpoints.save(JUNCTION, origin, output)
 
-    def _correct(self, job: Job, on_stage: Callable[[str], None]) -> None:
-        settings = {"lexicon": self._lexicon.fingerprint, "rule": RULE_VERSION}
+    def _correct(
+        self, job: Job, lexicon: Lexicon, on_stage: Callable[[str], None]
+    ) -> None:
+        settings = {"lexicon": lexicon.fingerprint, "rule": RULE_VERSION}
         origin = Origin("lexicon", after=JUNCTION, settings=settings)
         if job.checkpoints.load(CORRECTION, origin):
             return
         on_stage(CORRECTION)
-        report = correct(self._raw_speeches(job), self._lexicon)
+        report = correct(self._raw_speeches(job), lexicon)
         job.checkpoints.save(CORRECTION, origin, asdict(report))
 
     def _raw_speeches(self, job: Job) -> list[Speech]:

@@ -3,12 +3,14 @@
 import argparse
 import os
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from tibius.core import CORRECTION, Core
 from tibius.engines import Transcriber
 from tibius.errors import TibiusError
 from tibius.faster_whisper_engine import FasterWhisperTranscriber
+from tibius.lexicon import Divergence
 from tibius.publisher import Publisher, read_forbidden_vault
 from tibius.pyannote_engine import PyannoteDiarizer
 from tibius.whisper_cpp_engine import WhisperCppTranscriber
@@ -35,7 +37,7 @@ def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
             options.gravacao, options.inicio, options.fim, options.participantes
         )
         print("Transcrevendo o trecho. Isso pode demorar.", flush=True)
-        core.run(job)
+        lexicon = core.run(job)
         report = core.correction_report(job)
         print(
             f"Termos corrigidos: {len(report.replacements)}. "
@@ -43,6 +45,7 @@ def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
             f"Relatório em {job.folder / f'{CORRECTION}.json'}"
         )
         print(f"Nota publicada em {core.publish(job)}")
+        _print_divergences(lexicon.divergences)
     except TibiusError as error:
         print(error, file=sys.stderr)
         return 1
@@ -56,6 +59,26 @@ def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
         )
         return 130
     return 0
+
+
+def _print_divergences(divergences: Sequence[Divergence]) -> None:
+    if not divergences:
+        return
+    print(
+        f"Divergências de grafia entre as fontes: {len(divergences)}. "
+        "Para decidir, veja docs/lexico-conflitos.md."
+    )
+    for divergence in divergences:
+        writings = " e ".join(
+            f'"{writing.text}" ({", ".join(writing.sources)})'
+            for writing in divergence.writings
+        )
+        for_now = (
+            f'Vale "{divergence.in_use}".'
+            if divergence.in_use
+            else "Cada nome fica como foi dito."
+        )
+        print(f"  {writings}. {for_now}")
 
 
 def build_transcriber(engine: str, model: str | None = None) -> Transcriber:

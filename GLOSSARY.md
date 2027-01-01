@@ -121,7 +121,7 @@ Uma entrada do léxico: um personagem, lugar, facção, item ou conceito. Pode t
 _Avoid_: Palavra, nome
 
 **Forma canônica**:
-A grafia correta de um termo num idioma. Quando o termo tem nota no vault, o título dela prevalece.
+A grafia correta de um termo num idioma. Quando o termo tem nota no vault, o título dela prevalece, menos sobre uma decisão registrada do Enzo. Duas notas com títulos que só se parecem, como "Ana" e "Anna", são dois termos. Caixa, hífen e palavras coladas no nome do arquivo, como em "ShadycreekRun", não viram grafia.
 _Avoid_: Tradução, forma oficial
 
 **Forma aceita**:
@@ -143,3 +143,7 @@ _Avoid_: Tradução, revisão
 **Dúvida**:
 Uma variante encontrada na transcrição e deixada como estava, com os termos que ela pode representar, por ser ambígua ou por servir a mais de um termo. É resolvida na revisão.
 _Avoid_: Erro, pendência
+
+**Divergência de grafia**:
+Um mesmo nome escrito de formas diferentes em duas fontes do léxico, como "Siif Duthar" no título da nota e "Siff Duthar" na decisão do Enzo. Aparece numa lista com as origens, para o Enzo decidir.
+_Avoid_: Conflito, duplicata

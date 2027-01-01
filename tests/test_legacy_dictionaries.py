@@ -130,3 +130,19 @@ def test_a_name_replaced_by_the_one_of_another_dictionary_is_listed():
 
     unlisted = {pair for pair in borrowed if not any(set(pair) <= row for row in rows)}
     assert unlisted == set()
+
+
+def test_every_variant_enzo_decided_has_his_mark():
+    """Without it, the title of a note would prevail over the decision."""
+    text = CONFLICTS.read_text(encoding="utf-8")
+    section = text.partition("### Decididos pelo Enzo em")[2]
+    decided = set(re.findall(r'[`"]([^`"|]+)[`"]', section))
+    variants = [
+        (text, details["sources"])
+        for term in lexicon_terms()
+        for text, details in term.get("variants", {}).items()
+        if text in decided
+    ]
+
+    assert len(variants) > 30
+    assert [text for text, sources in variants if "enzo" not in sources] == []

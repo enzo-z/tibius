@@ -24,6 +24,7 @@ def read_forbidden_vault(config: Path) -> Path:
 
 class Publisher:
     def __init__(self, vault: Path, forbidden_vault: Path):
+        self.vault = vault
         self._folder = vault / "Sessions"
         self._forbidden_vault = forbidden_vault
         self._check_folder()
