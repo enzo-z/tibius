@@ -67,7 +67,9 @@ def extract_excerpt(source: Path, excerpt: Excerpt, target: Path) -> None:
             written += len(fresh) // _BYTES_PER_SAMPLE
         wav.writeframes(bytes((total - written) * _BYTES_PER_SAMPLE))
     if not heard:
-        raise TibiusError(f"Não há áudio neste trecho da gravação {source}.")
+        raise TibiusError(
+            f"Não há áudio neste trecho da gravação {source}. Escolha outro trecho."
+        )
 
 
 @contextmanager
@@ -75,7 +77,10 @@ def _open_recording(source: Path) -> Iterator[av.container.InputContainer]:
     try:
         with av.open(str(source)) as container:
             if not container.streams.audio:
-                raise TibiusError(f"A gravação não tem faixa de áudio: {source}")
+                raise TibiusError(
+                    f"A gravação não tem faixa de áudio: {source}. Escolha outro "
+                    "arquivo."
+                )
             yield container
     except av.FFmpegError as error:
         raise TibiusError(

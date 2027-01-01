@@ -156,7 +156,7 @@ def test_a_failed_item_says_why_and_the_next_one_runs(open_queue, engine, make_s
         (ToneTranscriber(failure=TibiusError("Falta o modelo.")), "Falta o modelo."),
         (
             ToneTranscriber(failure=RuntimeError("boom")),
-            "Falha inesperada ao processar: RuntimeError: boom",
+            "Falha inesperada ao processar: RuntimeError: boom. Tente de novo",
         ),
         (
             ToneTranscriber(failure=OSError("disco cheio")),
@@ -191,7 +191,10 @@ def test_a_recording_changed_while_waiting_is_not_transcribed_as_if_it_were_the_
     queue.resume()
     wait_until(lambda: states(queue) == [FAILED])
 
-    assert "mudou depois de ser escolhida" in queue.items[0].error
+    error = queue.items[0].error
+    assert "mudou depois de ser escolhida" in error
+    # trying again compares with the same old recording, so that is not the advice
+    assert "prepare a transcrição de novo" in error
     assert log_of(engine) == []
 
 

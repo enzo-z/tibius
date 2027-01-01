@@ -387,7 +387,7 @@ def test_a_file_that_is_not_media_is_refused(make_core, tmp_path):
 def test_a_video_without_sound_is_refused(make_core, recording, tmp_path):
     mute = copy_packets(recording, tmp_path / "mudo.mp4", kind="video")
 
-    with pytest.raises(TibiusError, match="áudio"):
+    with pytest.raises(TibiusError, match="áudio.*Escolha outro"):
         make_core().prepare(mute, start="00:00", end="00:10")
 
 
@@ -403,5 +403,5 @@ def test_an_excerpt_where_the_sound_is_missing_is_reported(
     )
     core = make_core()
 
-    with pytest.raises(TibiusError, match="Não há áudio neste trecho"):
+    with pytest.raises(TibiusError, match="Não há áudio neste trecho.*Escolha outro"):
         core.run(core.prepare(recording, start="00:00:21", end="00:00:30"))

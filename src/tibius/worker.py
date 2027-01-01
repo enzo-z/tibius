@@ -165,7 +165,10 @@ def main() -> None:
 
 
 def unexpected(error: Exception) -> str:
-    return f"Falha inesperada ao processar: {type(error).__name__}: {error}"
+    return (
+        f"Falha inesperada ao processar: {type(error).__name__}: {error}. Tente de novo; "
+        "se continuar, feche a ferramenta e abra-a de novo"
+    )
 
 
 def _take_over_streams():
