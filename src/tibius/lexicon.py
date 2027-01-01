@@ -61,7 +61,7 @@ class Term:
     ordinary_words: bool = False
     note: str | None = None
 
-    @property
+    @cached_property
     def names(self) -> tuple[str, ...]:
         """The right ones."""
         return (*self.forms.values(), *self.accepted)

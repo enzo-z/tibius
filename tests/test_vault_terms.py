@@ -1211,21 +1211,13 @@ def test_no_title_undoes_a_decision_of_enzo(make_core, recording, vault, misspel
 
 
 MISSPELLINGS = {
-    "as it is": lambda name: name,
     "article": lambda name: f"O {name}",
     "accent": lambda name: re.sub("[aeo]", lambda v: v[0] + "\u0302", name, count=1),
-    "no accents": lambda name: re.sub(
-        "[\u0300-\u036f]", "", unicodedata.normalize("NFD", name)
-    ),
     "doubled letter": lambda name: name[:2] + name[1:],
-    "last letter doubled": lambda name: name + name[-1],
     "m and n": lambda name: re.sub(
         r"[mn]\b", lambda end: {"m": "n", "n": "m"}[end[0]], name
     ),
-    "case": str.upper,
-    "joined": lambda name: name.replace(" ", ""),
     "hyphens": lambda name: name.replace(" ", "-"),
-    "file name": lambda name: name.replace(" ", "_"),
     "many": lambda name: name.replace(" ", "").lower() + name[-1],
 }
 

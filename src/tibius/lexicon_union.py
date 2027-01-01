@@ -351,11 +351,11 @@ def _same(name: str, other: str) -> bool:
 
 def _one_letter_apart(name: str, other: str) -> bool:
     short, long = sorted((_loose(name), _loose(other)), key=len)
-    start = len(commonprefix([short, long]))
-    rest = long[start + 1 :]
-    if len(short) < _COMPARABLE or rest not in (short[start:], short[start + 1 :]):
+    if len(short) < max(_COMPARABLE, len(long) - 1):
         return False
-    return re.findall(r"[\dIVX]", short) == re.findall(r"[\dIVX]", long)
+    start = len(commonprefix([short, long]))
+    changed = long[start + 1 :] in (short[start:], short[start + 1 :])
+    return changed and re.findall(r"[\dIVX]", short) == re.findall(r"[\dIVX]", long)
 
 
 def _may_be(name: str, known: str) -> bool:
