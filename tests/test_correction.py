@@ -73,8 +73,22 @@ CORRECTED = [
     (unicodedata.normalize("NFD", "a Mídriade"), "a Míriade"),
     # the language spoken is kept, even where the old value was a translation
     ("a Alma Cobalto", "a Alma de Cobalto"),
-    ("Merrow's Valley", "Marrow Valley"),
-    ("Merrow’s Valley", "Marrow Valley"),
+    ("Marrow Valley e Merrow's Valley", "Merrow's Valley e Merrow's Valley"),
+    # names that Enzo decided to have one writing
+    ("a Baliza de Luxon", "a Beacon de Luxon"),
+    ("a Clovian Concordance", "a Clovis Concord"),
+    ("a Costa Menagerie", "a Costa Selvagem"),
+    ("Iothia Moorland e Iothia Moorlands", "Iothia Moorlands e Iothia Moorlands"),
+    ("a Antiga Toca Lamaçenta", "a Antiga Toca Lamacenta"),
+    ("Starosta Fedar e Wyatt Fedar", "Starosta Wyatt Fedar e Wyatt Fedar"),
+    # also ordinary speech, but Enzo prefers the replacement
+    ("O Killian e o Samoura no Cairo", "O Cillian e o Zamora no Kairo"),
+    ("Clive Binds, Clive Bins e Kuta", "Clive Binz, Clive Binz e Kutha"),
+    ("o Da Leth, o Corde e Zorras", "o Da'leth, o Kord e Xhorhas"),
+    ("a Impera Escura na Cobalt Reserva", "a Imperaescura na Cobalt Reserve"),
+    ("usei doge e healing world", "usei dodge e healing word"),
+    ("hunters mark e heroes feast", "hunter's mark e heroes' feast"),
+    ("Eldritch Blaster e Dimensional Door", "Eldritch Blast e Dimension Door"),
     ("Tides Breath e Sopro da Mare", "Tide's Breath e Sopro da Maré"),
     ("a Faeria", "a Faéria"),
     # an ordinary word does not gain a capital letter
@@ -119,7 +133,8 @@ def test_a_variant_becomes_the_canonical_form(make_core, recording, heard, writt
         "o Fighter atordoado ficou Stunned",
         "Eu polimorfe o guarda",
         # other right names of a term, which must not grow words nobody said
-        "Ludinus, Tibius, Shadycreek e Soltryce",
+        "Ludinus, Tibius, Tyffial, Shadycreek e Soltryce",
+        "o Plano Astral, a Matron of Ravens e as Claret Orders",
         "a Cobalt Reserve",
         # a right name that contains a variant
         "Baradhür e " + unicodedata.normalize("NFD", "Baradhür"),
@@ -159,45 +174,37 @@ def test_each_replacement_tells_what_changed_where_and_why(make_core, recording)
 
 
 def test_an_ambiguous_variant_is_a_doubt_and_not_a_replacement(make_core, recording):
-    heard = "Se eu caio, Caio, vou ao Cairo com Belkin"
+    heard = "Se eu caio, Caio, vou com Belkin"
     core = make_core(ScriptedTranscriber(heard))
     job = finished_job(core, recording)
 
     note = core.publish(job).read_text(encoding="utf-8")
     report = core.correction_report(job)
 
-    assert spoken_lines(note) == ["Se eu caio, Caio, vou ao Cairo com Belkian"]
+    assert spoken_lines(note) == ["Se eu caio, Caio, vou com Belkian"]
     assert [
         (d.time, d.segment, d.start, d.end, d.original, d.options, d.sources)
         for d in report.doubts
     ] == [
         (30, 0, 6, 10, "caio", ["Kairo"], ["transcriber/dicionarios_campanha"]),
         (30, 0, 12, 16, "Caio", ["Kairo"], ["transcriber/dicionarios_campanha"]),
-        (30, 0, 25, 30, "Cairo", ["Kairo"], ["transcriber/dicionarios_campanha"]),
     ]
     assert [r.original for r in report.replacements] == ["Belkin"]
 
 
 @pytest.mark.parametrize(
-    ("heard", "original", "option"),
+    ("heard", "original", "options"),
     [
-        ("O Killian Murphy chegou", "Killian", "Cillian"),
-        ("Que ele corde a carne", "corde", "Kord"),
-        ("Vamos para Kuta, em Bali", "Kuta", "Kutha"),
-        ("Clive binds the book", "Clive binds", "Clive Binz"),
-        ("Clive bins the letter", "Clive bins", "Clive Binz"),
-        ("It is a healing world", "healing world", "healing word"),
-        ("A dimensional door opened", "dimensional door", "dimension door"),
-        ("The hunters mark the tree", "hunters mark", "hunter's mark"),
-        ("The heroes feast tonight", "heroes feast", "heroes' feast"),
-        ("He is an eldritch blaster", "eldritch blaster", "eldritch blast"),
-        ("A noite impera escura", "impera escura", "Imperaescura"),
-        ("O Samoura me ligou", "Samoura", "Zamora"),
-        ("A casa da Leth fica ali", "da Leth", "Da'leth"),
+        ("O carro blindado passou", "blindado", ["blinded"]),
+        ("Ele é propenso a errar", "propenso", ["prone"]),
+        ("She was starstruck", "starstruck", ["Star Razor"]),
+        ("Uma miríade de estrelas", "miríade", ["míriade"]),
+        ("A Miríade chegou", "Miríade", ["Míriade"]),
+        ("A Tifani", "Tifani", ["Tyffial Wase", "Tibius Mish", "Tiefling"]),
     ],
 )
 def test_what_is_also_ordinary_speech_is_a_doubt(
-    make_core, recording, heard, original, option
+    make_core, recording, heard, original, options
 ):
     core = make_core(ScriptedTranscriber(heard))
     job = finished_job(core, recording)
@@ -207,7 +214,7 @@ def test_what_is_also_ordinary_speech_is_a_doubt(
 
     assert spoken_lines(note) == [heard]
     assert report.replacements == []
-    assert [(d.original, d.options) for d in report.doubts] == [(original, [option])]
+    assert [(d.original, d.options) for d in report.doubts] == [(original, options)]
 
 
 def test_an_apostrophe_at_the_end_of_a_word_is_part_of_the_name(

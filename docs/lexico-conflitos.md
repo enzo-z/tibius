@@ -19,8 +19,6 @@ Dicionários: **campanha** é `transcriber/dicionarios_campanha`; **wildemount A
 
 | Nome | O que cada dicionário diz | Por enquanto |
 |---|---|---|
-| `Cobalt Reserve` | wildemount A: `Cobalt Reserve`; wildemount B: `Cobalt Soul` | São coisas distintas. "Cobalt Reserve" fica como foi dito |
-| `Cobalt Reserva` | wildemount B: `Cobalt Soul`, mas em A existe "Cobalt Reserve" | Não é trocado. Entra nas dúvidas com a sugestão "Cobalt Reserve" |
 | `The Traveler` | wildemount A: `The Traveler`; wildemount B: `the Traveler`; campanha: `o Viajante` | "The Traveler" em inglês e "o Viajante" em português. As duas grafias do artigo são aceitas |
 | `Luxon beacon` | wildemount A: `Luxon beacon`; wildemount B e campanha: `Luxon Beacon` | "Luxon Beacon". A outra grafia é aceita e não é trocada |
 | `Beacon` | wildemount A: `beacon`; wildemount B: `Beacon` | "Beacon". A outra grafia é aceita e não é trocada |
@@ -30,17 +28,8 @@ Dicionários: **campanha** é `transcriber/dicionarios_campanha`; **wildemount A
 | Nomes | Onde | Por enquanto |
 |---|---|---|
 | `Da'leysen` e `da'leysen` | wildemount A; wildemount B | "Da'leysen". A outra é aceita |
-| `Clovis Concord` e `Clovian Concordance` | wildemount A e B; campanha | "Clovis Concord" em inglês. A outra é aceita |
-| `Costa Selvagem` e `Costa Menagerie` | campanha; wildemount A | "Costa Selvagem" em português. A outra é aceita |
-| `Iothia Moorland` e `Iothia Moorlands` | campanha; wildemount B | "Iothia Moorland". A outra é aceita |
-| `Claret Order` e `Claret Orders` | campanha; wildemount B | "Claret Order" em inglês. A outra é aceita |
 | `The Myriad` e `Myriad` | wildemount A; wildemount B | "Myriad" em inglês. A outra é aceita |
 | `The Revelry` e `Revelry` | wildemount A; wildemount B e campanha | "Revelry" em inglês. A outra é aceita |
-| `Merrow's Valley` e `Marrow Valley` | campanha, que a trocava por "Vale da Medula"; wildemount A e B | "Marrow Valley" em inglês. "Merrow's Valley" **é trocada** por ela: a campanha já a tratava como erro |
-| `Matron of Ravens` e `Raven Queen` | campanha; wildemount A e campanha | São a mesma deusa. "Raven Queen" em inglês e "Rainha dos Corvos" em português. "Matron of Ravens" é aceita |
-| `Baliza de Luxon`, `Beacon de Luxon` e `Luxon Beacon` | campanha, que trocava as duas primeiras pela última | "Baliza de Luxon" em português e "Luxon Beacon" em inglês. "Beacon de Luxon" é aceita |
-| `Order of the Cobalt Soul`, `Cobalt Sanctuary` e `Cobalt Soul` | wildemount B, que trocava a segunda pela última | "Cobalt Soul" em inglês. As outras são aceitas |
-| `Plano Astral` e `Oceano Astral` | campanha, que trocava a primeira pela segunda | "Oceano Astral" em português. A outra é aceita. São mesmo o mesmo lugar? |
 
 "Aceita" quer dizer que o nome é reconhecido e fica como foi dito.
 
@@ -54,7 +43,6 @@ Agora ficam como foram ditas, porque a transcrição não acrescenta palavras.
 | `Tibius` | `Tibius Mish` | campanha |
 | `Soltryce` | `Soltryce Academy` | campanha |
 | `Shadycreek` | `Shadycreek Run` | campanha |
-| `Starosta Fedar` | `Starosta Wyatt Fedar` | campanha, que também usa `Wyatt Fedar` |
 | `Bright Queen Leylas` | `Bright Queen Leylas Kryn` | wildemount A |
 
 ### Artigo, plural e adaptação ao português
@@ -81,10 +69,7 @@ Também são aceitos e ficam como foram ditos.
 
 ### Outros pontos encontrados
 
-- `Antiga Toca Lamaçenta` (campanha) parece erro de digitação de "Lamacenta". Por enquanto, fica como estava no dicionário.
 - Seis formas em português só existiam sem acento e viravam a forma em inglês. Por enquanto, ganham o acento e continuam em português: `Bônus Ação`, `Exaustão`, `Caído`, `Inteligência`, `Anão` e `Divergência`.
-- "Míriade" é o título da nota da facção no vault, e por isso a forma canônica. A palavra comum em português é "miríade". Por enquanto, "Miríade" fica como foi dita, sem troca nem dúvida.
-- Estas variantes são trocadas direto e também podem ser fala real: "Belkin" e "FireEye" (marcas), "Loth" (nome bíblico em inglês, raro), "Yuan Ti" ("dez yuan ti juro") e "Yester".
 - `Rei` virava `Raei` (wildemount A). Foi descartado; ver `lexico-descartes.md`.
 
 ## Já decididos
@@ -108,3 +93,29 @@ Grafias decididas pelo Enzo na spec:
 
 - "Zentarin" é a forma canônica. O dicionário da campanha se contradizia: `Laxus Zentarin`, mas `Odo Zentorin`.
 - "Siff Duthar" é a forma canônica. O dicionário da campanha já concordava, então as trocas citam as duas origens.
+
+### Decididos pelo Enzo em 2027-01-01
+
+Pela página "Decisões do léxico". As outras variantes da lista foram confirmadas como estavam.
+
+| Nomes | Onde | Decisão |
+|---|---|---|
+| `Cobalt Reserve` e `Cobalt Soul` | wildemount A; wildemount B trocava a primeira pela segunda | São coisas diferentes |
+| `Cobalt Reserva` | wildemount B: `Cobalt Soul` | É trocada por "Cobalt Reserve" |
+| `Merrow's Valley` e `Marrow Valley` | campanha; wildemount A e B | Sempre "Merrow's Valley", o nome da pasta no vault |
+| `Beacon de Luxon`, `Baliza de Luxon` e `Luxon Beacon` | campanha, que trocava as duas primeiras pela última | Sempre "Beacon de Luxon" em português e "Luxon Beacon" em inglês |
+| `Clovis Concord` e `Clovian Concordance` | wildemount A e B; campanha | Sempre "Clovis Concord" em inglês |
+| `Costa Selvagem` e `Costa Menagerie` | campanha; wildemount A | Sempre "Costa Selvagem" em português |
+| `Iothia Moorlands` e `Iothia Moorland` | wildemount B; campanha | Sempre "Iothia Moorlands" |
+| `Antiga Toca Lamacenta` e `Antiga Toca Lamaçenta` | campanha só tinha a segunda | Sempre "Antiga Toca Lamacenta" |
+| `Starosta Wyatt Fedar`, `Starosta Fedar` e `Wyatt Fedar` | campanha | "Starosta Fedar" vira o nome completo. "Wyatt Fedar" fica como foi dito |
+| `Tyffial Wase` e `Tyffial` | nenhum; está só no vault | Entra no léxico. Cada um fica como foi dito |
+| `Tifani`, `Tibius Mish`, `Tiefling` e `Tyffial Wase` | campanha, que trocava a primeira pela segunda | "Tifani" fica em dúvida entre os três |
+| `Claret Order` e `Claret Orders` | campanha; wildemount B | São a mesma coisa. Cada uma fica como foi dita |
+| `Raven Queen`, `Rainha dos Corvos` e `Matron of Ravens` | campanha; wildemount A | Cada um fica como foi dito |
+| `Oceano Astral` e `Plano Astral` | campanha, que trocava a segunda pela primeira | Cada um fica como foi dito |
+| `Order of the Cobalt Soul`, `Cobalt Sanctuary` e `Cobalt Soul` | wildemount B, que trocava a segunda pela última | Cada um fica como foi dito |
+
+**Trocadas direto, mesmo sendo também fala ou nome comum:** "Cairo", "Samoura", "Killian", "Clive Bins", "Clive Binds", "Kuta", "Da Leth", "Corde", "Zorras", "Impera Escura", "Doge", "Eldritch Blaster", "Healing World", "Hunters Mark", "Dimensional Door", "Heroes Feast", "Belkin", "FireEye", "Loth", "Yuan Ti" e "Yester". A regra geral da spec é deixar em dúvida; nestas, o Enzo preferiu a troca.
+
+**Ficam em dúvida:** "Caio", "Starstruck", "Blindado", "Propenso", "Miríade" e "Tifani".
