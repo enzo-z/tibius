@@ -139,6 +139,7 @@ def test_a_variant_becomes_the_canonical_form(make_core, recording, heard, writt
         # a right name that contains a variant
         "Baradhür e " + unicodedata.normalize("NFD", "Baradhür"),
         "o rei no Hall do Rei",
+        "o quadro ficou torto",
         # a name cut by punctuation is not that name
         "Kairo, Darktaid",
     ],
