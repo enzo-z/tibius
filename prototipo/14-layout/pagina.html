@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Protótipo da página</title>
+<!-- PROTÓTIPO descartável (#14). Três opções da página da ferramenta, trocadas por ?variant=A|B|C|D. A D junta as partes que o Enzo escolheu.
+     Dados inventados, estado só em memória, nenhum arquivo é lido ou escrito. Não vai para a ferramenta. -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16181d);--soft:light-dark(#f3f3f1,#1f2229);--ink:light-dark(#1b1b1b,#ececec);
+--dim:light-dark(#62625f,#a3a6ad);--line:light-dark(#d9d9d5,#353942);--go:light-dark(#8a2432,#e58a95);--goink:light-dark(#fff,#1b1b1b);
+--mark:light-dark(#ffe79a,#6a5410);--bad:light-dark(#b3261e,#ff9a8f);--ok:light-dark(#2c6b3f,#8fd0a3)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif;padding-bottom:76px}
+h1,h2,h3,p{margin:0}h1{font-size:26px;line-height:1.2}h2{font-size:18px}h3{font-size:16px}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;text-align:left}
+button:hover:not(:disabled){border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+button.go{background:var(--go);color:var(--goink);border-color:var(--go)}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.lk{border:0;background:none;padding:0;text-decoration:underline;text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+select,input[type=text]{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 3px}
+.dim{color:var(--dim)}.bad{color:var(--bad)}.ok{color:var(--ok)}.sm{font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sp{justify-content:space-between}
+.st{display:grid;gap:12px;align-content:start}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--go)}
+.tm{font-variant-numeric:tabular-nums;color:var(--dim);font-size:14px}
+.troca{border-bottom:1px dotted var(--ok)}
+.etapas{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+
+/* A: bancada */
+.A{display:grid;grid-template-columns:270px minmax(0,1fr) 360px;height:calc(100vh - 76px)}
+.A>*{overflow:auto;padding:18px}.A>aside{background:var(--soft)}
+.A .it{display:grid;gap:3px;width:100%;border-color:transparent;background:none;padding:9px 10px}
+.A .it.sel{background:var(--bg);border-color:var(--line)}
+.A .f{display:grid;align-items:start;grid-template-columns:70px 170px minmax(0,1fr);gap:12px;padding:7px 0}
+.A .f select{width:100%;font-size:14px;padding:3px}
+.A details{border-bottom:1px solid var(--line);padding-bottom:12px}.A summary{cursor:pointer;font-weight:600;padding:6px 0}
+.A .v{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;align-items:center;padding:5px 0}
+@media(max-width:1050px){.A{grid-template-columns:200px minmax(0,1fr) 290px}.A .f{grid-template-columns:64px minmax(0,1fr)}.A .f>:last-child{grid-column:1/-1}}
+
+/* B: passo a passo */
+.B{max-width:820px;margin:auto;padding:28px 20px;display:grid;gap:28px}
+.B .passos{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.B .passos button{border:0;border-top:4px solid var(--line);border-radius:0;padding:8px 0;background:none}
+.B .passos .sel{border-color:var(--go);font-weight:600}
+.B .lin{display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:16px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
+.B .cart{background:var(--soft);border-radius:10px;padding:28px;display:grid;gap:20px}
+.B .gente{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.B .gente button{padding:14px;font-size:17px}
+.B blockquote{margin:0;font-size:20px;line-height:1.5}
+
+/* D: a combinação escolhida */
+.D{display:grid;grid-template-columns:260px minmax(0,1fr)}.D.min{grid-template-columns:64px minmax(0,1fr)}
+.D>aside{position:sticky;top:0;height:100vh;overflow:auto;background:var(--soft);padding:18px 14px 90px}.D.min>aside{padding:18px 8px;text-align:center}.D.min>aside button{text-align:center}
+.D .it{display:grid;gap:3px;width:100%;border-color:transparent;background:none;padding:9px 10px}.D .it.sel{background:var(--bg);border-color:var(--line)}
+.D .pend{position:sticky;top:0;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);z-index:1}
+.D .C .f{grid-template-columns:150px minmax(0,1fr)}
+@media(max-width:800px){.D:not(.min)>aside{position:fixed;left:0;width:260px;z-index:5}.D:not(.min){grid-template-columns:minmax(0,1fr)}.D:not(.min)>div{grid-column:1}.D .C .f{grid-template-columns:1fr}}
+
+/* navegador das etapas Vozes e Dúvidas */
+.nave{display:grid;gap:12px;max-height:270px;overflow:auto}
+.nave .tot{font-size:20px;font-weight:600}.nave .grp{display:flex;flex-wrap:wrap;gap:6px}
+.nave .grp button{min-width:92px;padding:6px 10px;line-height:1.3;border-style:dashed}
+.nave .grp .feita{border-style:solid;background:var(--soft)}
+.nave .grp .sel{border:2px solid var(--go);padding:5px 9px;font-weight:600}
+.B .gente .sug{border:2px solid var(--go)}.B .gente .esc{background:var(--go);border:2px solid var(--go);color:var(--goink)}
+.C .pop .esc{background:var(--ink);color:var(--bg)}
+.sempre{display:flex;gap:10px;align-items:start;border-top:1px solid var(--line);padding-top:14px;cursor:pointer}
+.sempre input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--go);flex:none}
+.C mark.res{background:none;border-bottom:2px solid var(--ok);border-radius:0}
+
+/* C: o texto é a tela */
+.C header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 24px;z-index:2}
+.C main{max-width:960px;margin:auto;padding:28px 24px}
+.C .f{display:grid;grid-template-columns:190px minmax(0,1fr);gap:22px;padding:8px 0;scroll-margin:140px}
+.C .quem{text-align:right}.C .quem button{text-align:right}
+.C .tx{font-size:18px;line-height:1.6}
+.C .falta{background:var(--mark);border-color:transparent}
+.C mark{cursor:pointer;font:inherit;border:0;padding:0 4px}
+.C .pop{grid-column:2;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:10px}
+.C .gav{position:fixed;right:0;top:0;bottom:0;width:min(420px,100%);background:var(--soft);border-left:1px solid var(--line);padding:22px;overflow:auto;z-index:5}
+.C .frase{font-size:24px;line-height:2}.C .frase input[type=text],.C .frase select{font-size:20px}
+@media(max-width:700px){.C .f{grid-template-columns:1fr;gap:2px}.C .quem,.C .quem button{text-align:left}.C .pop{grid-column:1}}
+
+/* barra do protótipo */
+#troca{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:#111;color:#fff;border-radius:99px;padding:6px;box-shadow:0 4px 18px #0006;z-index:9;white-space:nowrap}
+#troca button{background:#333;color:#fff;border:0;border-radius:99px;width:40px;height:40px;text-align:center;padding:0}
+#troca span{padding:0 10px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="troca"><button data-a="var|-1" aria-label="Opção anterior">←</button><span id="rot"></span><button data-a="var|1" aria-label="Próxima opção">→</button></div>
+<script>
+// PROTÓTIPO descartável (#14). Tudo aqui é inventado.
+// Marcas no texto: [[Nota|como foi dito]] = termo com nota; {d1} = dúvida; {c1} = troca feita pelo léxico.
+window.DADOS = {
+  "sessao": 90,
+  "gravacoes": [
+    {"id": "g1", "nome": "Session-90_p1.mp4", "dur": 9130},
+    {"id": "g2", "nome": "Session-90_p2.mp4", "dur": 6420}
+  ],
+  "participantes": [
+    {"nome": "Mestre", "personagem": null, "presente": true},
+    {"nome": "Klaus", "personagem": "Atlas", "presente": true},
+    {"nome": "Bia", "personagem": "Lúmen", "presente": true},
+    {"nome": "Rafa", "personagem": "Torvin", "presente": true},
+    {"nome": "Duda", "personagem": "Magnus", "presente": false},
+    {"nome": "Téo", "personagem": "Irmão Calder", "presente": true, "convidado": true}
+  ],
+  "vozes": [
+    {"id": "g1-1", "g": "g1", "n": 1, "sugestao": "Mestre", "certeza": 97, "minutos": 74},
+    {"id": "g1-2", "g": "g1", "n": 2, "sugestao": "Klaus", "certeza": 93, "minutos": 21},
+    {"id": "g1-3", "g": "g1", "n": 3, "sugestao": "Bia", "certeza": 90, "minutos": 18},
+    {"id": "g1-4", "g": "g1", "n": 4, "sugestao": "Rafa", "certeza": 88, "minutos": 15},
+    {"id": "g1-5", "g": "g1", "n": 5, "sugestao": "Bia", "certeza": 61, "minutos": 2},
+    {"id": "g2-1", "g": "g2", "n": 1, "sugestao": "Bia", "certeza": 91, "minutos": 14},
+    {"id": "g2-2", "g": "g2", "n": 2, "sugestao": "Mestre", "certeza": 96, "minutos": 52},
+    {"id": "g2-3", "g": "g2", "n": 3, "sugestao": "Klaus", "certeza": 92, "minutos": 16},
+    {"id": "g2-4", "g": "g2", "n": 4, "sugestao": null, "certeza": 0, "minutos": 7}
+  ],
+  "duvidas": {
+    "d1": {"dito": "Caio", "opcoes": ["Kairo"], "motivo": "também é nome comum"},
+    "d2": {"dito": "Belkin", "opcoes": ["Belkian", "Belkar"], "motivo": "serve a dois termos"},
+    "d3": {"dito": "sol", "opcoes": ["Pumat Sol"], "motivo": "também é palavra comum"},
+    "d4": {"dito": "Magno", "opcoes": ["Magnus"], "motivo": "também é nome comum"}
+  },
+  "trocas": {
+    "c1": {"de": "Cobalto Sou", "para": "Cobalt Soul", "origem": "vault"},
+    "c2": {"de": "Zadaxe", "para": "Zadash", "origem": "wiki"},
+    "c3": {"de": "Berlebem", "para": "Berleben", "origem": "vault"},
+    "c4": {"de": "Pumate Sol", "para": "Pumat Sol", "origem": "vault"}
+  },
+  "falas": [
+    {"g": "g1", "t": 252, "v": "g1-1", "tx": "Então vamos lá. Vocês passaram a noite na estalagem, a chuva não parou um minuto, e quando o dia clareia o pântano em volta de [[Berleben|{c3}]] subiu uns dois palmos. A rua principal virou um canal. Tem gente andando de canoa entre as casas, e ninguém parece achar isso estranho. O taverneiro está empilhando as cadeiras em cima das mesas, com a água já batendo na canela dele, e fala com vocês sem levantar a cabeça, como quem repete a mesma frase há três dias. O cheiro é de lodo e de lenha molhada. Lá fora, do outro lado da rua, a porta da loja de velas está aberta, e vocês lembram que ontem à noite ela estava pregada com tábuas. As tábuas continuam lá, no chão, boiando, e os pregos estão todos retos, como se alguém tivesse empurrado por dentro, com calma, sem pressa nenhuma."},
+    {"g": "g1", "t": 318, "v": "g1-1", "p": "Taverneiro", "tx": "Se é pra ir embora, vai agora. Depois do meio-dia não tem mais barqueiro que aceite, nem por ouro."},
+    {"g": "g1", "t": 327, "v": "g1-2", "tx": "Eu olho pra loja. Dá pra ver alguém lá dentro?"},
+    {"g": "g1", "t": 331, "v": "g1-1", "tx": "Rola percepção."},
+    {"g": "g1", "t": 334, "v": "g1-2", "tx": "Dezessete."},
+    {"g": "g1", "t": 336, "v": "g1-4", "tx": "Cara, alguém pegou a minha caneca? Era a azul. Ah, tá aqui, porra, foi mal."},
+    {"g": "g1", "t": 345, "v": "g1-1", "tx": "Com dezessete você vê uma luz fraca no fundo, e uma pessoa sentada de costas. Ela usa o azul da [[Cobalt Soul|{c1}]]."},
+    {"g": "g1", "t": 361, "v": "g1-3", "tx": "Azul da Alma de Cobalto? Aqui? Eles não têm ninguém em Berleben, o arquivo mais perto fica em [[Zadash|{c2}]]."},
+    {"g": "g1", "t": 372, "v": "g1-5", "tx": "Espera, espera, eu entro primeiro."},
+    {"g": "g1", "t": 377, "v": null, "tx": "Não, não vai."},
+    {"g": "g1", "t": 381, "v": "g1-4", "tx": null, "fim": 389},
+    {"g": "g1", "t": 392, "v": "g1-3", "tx": "Tá, eu quero explicar o que eu estou pensando, porque eu acho que a gente está deixando passar uma coisa. Na sessão passada o {d1} falou que ninguém da ordem sabia que a gente vinha pra cá. Só que a carta que a gente achou estava endereçada pro {d2}, e a data era de antes da gente decidir a viagem. Então ou alguém adivinhou, ou alguém está lendo o que a gente escreve, e a única pessoa que pegou no meu diário foi o barqueiro. Eu não estou acusando ninguém, só estou dizendo que entrar nessa loja pela porta da frente é exatamente o que eles esperam que a gente faça."},
+    {"g": "g1", "t": 431, "v": "g1-2", "tx": "Faz sentido. Eu dou a volta pelos fundos, então."},
+    {"g": "g1", "t": 436, "v": "g1-1", "p": "Magnus", "tx": "Eu fico na frente. Se ela correr, corre pra cima de mim."},
+    {"g": "g1", "t": 1204, "v": "g1-1", "p": "Irmã Oda", "inc": true, "tx": "Vocês demoraram. Eu mandei a carta faz nove dias."},
+    {"g": "g1", "t": 1211, "v": "g1-4", "tx": "Quem é você?"},
+    {"g": "g1", "t": 1213, "v": "g1-1", "p": "Irmã Oda", "tx": "Alguém que não devia estar aqui, igual a vocês. Fecha a porta. A água escuta."},
+    {"g": "g1", "t": 1226, "v": "g1-2", "tx": "Eu fecho, mas fico com a mão no cabo da espada."},
+    {"g": "g1", "t": 1240, "v": "g1-1", "tx": "Ela empurra um mapa pela mesa. Tem três cruzes marcadas, todas dentro do pântano, e a terceira ainda está com a tinta fresca."},
+    {"g": "g2", "t": 75, "v": "g2-2", "tx": "Voltamos. Todo mundo com água? Beleza. Vocês chegam na loja em [[Zadash]] no fim da tarde, e quem abre a porta é o [[Pumat Sol|{c4}]], o de verdade, com farinha até o cotovelo."},
+    {"g": "g2", "t": 92, "v": "g2-2", "p": "Pumat Sol", "tx": "Ah, olá, olá! Que maravilha ver vocês inteiros. Entrem, limpem os pés, não reparem na bagunça. Eu estava tentando fazer um pão, e um dos outros eus resolveu ajudar, e agora temos muito mais pão do que eu tinha planejado."},
+    {"g": "g2", "t": 118, "v": "g2-1", "tx": "Eu amo esse homem."},
+    {"g": "g2", "t": 121, "v": "g2-4", "tx": "Com licença, senhor. Eu sou o irmão Calder. Me disseram que o {d3} sabia consertar isto aqui. Eu tiro do saco a lanterna quebrada."},
+    {"g": "g2", "t": 139, "v": "g2-2", "p": "Pumat Sol", "inc": true, "tx": "Hum. Hum, hum. Isso não quebrou. Isso foi desligado."},
+    {"g": "g2", "t": 148, "v": "g2-3", "tx": "Desligado por quem?"},
+    {"g": "g2", "t": 151, "v": "g2-2", "p": "Pumat Sol", "tx": "Essa é a parte que eu não gosto. Está vendo esta marca? É da [[Cobalt Soul|Cobalt Soul]]. Alguém de lá apagou a lanterna com todo o cuidado, guardou e depois deixou que fosse encontrada. Eu posso acender de novo, leva uma noite e uns duzentos de ouro, mas, se eu acender, quem apagou vai saber onde ela está. Eu, no lugar de vocês, dormia antes de decidir."},
+    {"g": "g2", "t": 190, "v": "g2-1", "tx": "Quanto a gente tem? O {d4} ficou com a bolsa."},
+    {"g": "g2", "t": 196, "v": "g2-3", "tx": "Cento e quarenta. E eu não vendo o cavalo."},
+    {"g": "g2", "t": 941, "v": "g2-2", "tx": "Iniciativa, todo mundo. A janela estoura pra dentro."},
+    {"g": "g2", "t": 948, "v": "g2-4", "tx": "Vinte e um!"},
+    {"g": "g2", "t": 950, "v": "g2-1", "tx": "Quatro. Óbvio."},
+    {"g": "g2", "t": 953, "v": "g2-3", "tx": null, "fim": 961},
+    {"g": "g2", "t": 964, "v": "g2-2", "tx": "São duas figuras encapuzadas, e uma delas está segurando a lanterna."}
+  ],
+  "fila": [
+    {"id": 88, "estado": "rodando", "etapa": 1, "pct": 62, "gravs": ["Session-88_p1.mkv", "Session-88_p2.mkv"], "horas": "4h51"},
+    {"id": 90, "estado": "vozes", "gravs": ["Session-90_p1.mp4", "Session-90_p2.mp4"], "horas": "4h19"},
+    {"id": 89, "estado": "espera", "gravs": ["Exandria - Sessão 89.mp4"], "horas": "3h40"},
+    {"id": 87, "estado": "espera", "gravs": ["Sessao_87-p1.mp3", "Sessao_87-p2.mp3"], "horas": "4h05"},
+    {"id": 86, "estado": "falha", "gravs": ["Session-86.mp4"], "horas": "3h12", "msg": "A gravação não está mais em D:\\Exandria. Conecte o disco e tente de novo."},
+    {"id": 85, "estado": "publicada", "gravs": ["Session-85.mp4"], "horas": "3h58"}
+  ]
+};
+</script>
+<script>
+{
+const D=structuredClone(window.DADOS),NOMES={A:'Bancada',B:'Passo a passo',C:'O texto é a tela',D:'Escolhida: B + menu da A + texto da C'};
+const ETAPAS=['Extrair o áudio','Transcrever','Separar as vozes','Corrigir os termos','Palpites de personagem'];
+const S={v:new URLSearchParams(location.search).get('variant')||'D',fila:D.fila,pausa:false,item:90,nova:false,
+  vozes:Object.fromEntries(D.vozes.map(v=>[v.id,{quem:v.sugestao,ok:false}])),falante:{},palpite:{},duv:{},desf:{},
+  tocando:null,casa:true,passo:1,iv:0,ir:0,pop:null,gav:false,publicada:false,aviso:'',
+  form:{gravs:['Session-91_p1.mp4','Session-91_p2.mp4'],sessao:'91',gente:D.participantes.filter(p=>!p.convidado).map(p=>({...p,presente:true})),trecho:false,ini:'00:00:00',fim:'00:10:00',llm:true}};
+if(!NOMES[S.v])S.v='D';S.casa=S.v!=='D';S.passo=0;S.menu=innerWidth>800;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hh=s=>[s/3600,s%3600/60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
+const P=n=>D.participantes.find(p=>p.nome===n);
+const presentes=()=>D.participantes.filter(p=>p.presente);
+const voz=id=>D.vozes.find(v=>v.id===id);
+const b=(a,t,c='',x='')=>`<button data-a="${esc(a)}" class="${c}" ${x}>${t}</button>`;
+const faltam=()=>D.vozes.filter(v=>!S.vozes[v.id].ok).length;
+const abertas=()=>Object.keys(D.duvidas).filter(d=>!S.duv[d]);
+const incertos=()=>D.falas.map((f,i)=>i).filter(i=>D.falas[i].inc&&!(i in S.palpite));
+const pessoa=(n,f,i)=>{const r=P(n)?.personagem||(i in S.palpite?S.palpite[i]:f.p);return n+(r?` (${r}${!P(n)?.personagem&&f.inc&&!(i in S.palpite)?'?':''})`:'')};
+function quem(f,i){if(S.falante[i])return pessoa(S.falante[i],f,i);if(!f.v)return'Voz desconhecida';const v=S.vozes[f.v];return v.ok?pessoa(v.quem,f,i):`Voz ${voz(f.v).n}`}
+function texto(f,marca){if(f.tx===null)return`<i class="dim">[inaudível até ${hh(f.fim)}]</i>`;
+  return esc(f.tx).replace(/\{(c\d)\}/g,(_,c)=>S.desf[c]?D.trocas[c].de:`<span class="troca" title="Ouvi “${D.trocas[c].de}”">${D.trocas[c].para}</span>`)
+   .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,(_,n,d)=>d||n)
+   .replace(/\{(d\d)\}/g,(_,d)=>marca?marca(d):S.duv[d]?S.duv[d]:`<mark>${D.duvidas[d].dito}</mark>`)}
+const ouvir=(k,t='Ouvir')=>b('ouvir|'+k,S.tocando===k?'■ Tocando…':'▶ '+t,S.tocando===k?'on sm':'sm');
+const opGente=sel=>`<option value="">Quem é?</option>`+presentes().map(p=>`<option ${p.nome===sel?'selected':''} value="${p.nome}">${p.nome}${p.personagem?` (${p.personagem})`:''}</option>`).join('');
+const exemplo=id=>D.falas.filter(f=>f.v===id&&f.tx).sort((a,b)=>Math.abs(a.tx.length-90)-Math.abs(b.tx.length-90))[0];
+const falaDe=d=>D.falas.findIndex(f=>f.tx?.includes(`{${d}}`));
+const situ=i=>({rodando:S.pausa?'Pausada':`${ETAPAS[i.etapa]}, ${i.pct}%`,espera:'Na espera',falha:'Falhou',vozes:S.publicada?'Publicada':faltam()?`Faltam ${faltam()} vozes`:'Pronta para publicar',publicada:'Publicada'})[i.estado];
+const acoes=i=>i.estado==='espera'?b('sobe|'+i.id,'↑','sm','aria-label="Subir"')+b('desce|'+i.id,'↓','sm','aria-label="Descer"')+b('cancela|'+i.id,'Cancelar','sm'):i.estado==='falha'?b('tenta|'+i.id,'Tentar de novo','sm'):i.estado==='rodando'?b('cancela|'+i.id,'Cancelar','sm'):'';
+const btPausa=()=>b('pausa',S.pausa?'Retomar a fila':'Pausar e liberar a GPU',S.pausa||S.v==='D'?'go':'');
+const btPublicar=()=>S.publicada?'<span class="ok">Publicada em Sessions/9 Exemplo</span>':b('publicar','Publicar no vault','go',faltam()?'disabled':'');
+function progresso(i){return`<div class="st"><h1>Sessão ${i.id}</h1><p class="dim">${i.gravs.map(esc).join(', ')} · ${i.horas}</p>${i.estado==='falha'?`<p class="bad">${esc(i.msg)}</p>`:''}
+  ${i.estado==='rodando'?`<ul class="etapas">${ETAPAS.map((e,n)=>`<li>${n<i.etapa?'<span class="ok">✓</span> ':''}${n===i.etapa?`<b>${e}</b> <span class="dim">${i.pct}%</span><div class="bar"><i style="width:${i.pct}%"></i></div>`:`<span class="${n>i.etapa?'dim':''}">${e}</span>`}</li>`).join('')}</ul>${S.pausa?'<p>A fila está pausada. Ela continua desta etapa ao retomar.</p>':''}`:i.estado==='falha'?'':`<p>${situ(i)}.</p>`}
+  <div class="row">${acoes(i)}</div></div>`}
+// campos do preparo, usados por A e B; C monta os seus
+const campoGravs=()=>S.form.gravs.map((g,n)=>`<div class="row sp"><span>${n+1}. ${esc(g)}</span>${b('tiraG|'+n,'Tirar','sm')}</div>`).join('')+`<div>${b('maisG','Escolher gravações…')}</div>`;
+const campoGente=()=>`<div class="row">${S.form.gente.map((p,n)=>b('gente|'+n,`${p.presente?'✓ ':''}${esc(p.nome)}${p.personagem?` (${esc(p.personagem)})`:''}`,p.presente?'on':'')).join('')}${b('convidado','+ Convidado')}</div>`;
+const campoTrecho=()=>`<label class="row"><input type="checkbox" data-c="trecho" ${S.form.trecho?'checked':''}> Só um trecho</label>${S.form.trecho?`<div class="row">de <input type="text" size="8" data-c="ini" value="${S.form.ini}"> até <input type="text" size="8" data-c="fim" value="${S.form.fim}"></div>`:''}`;
+const campoLlm=()=>`<label class="row"><input type="checkbox" data-c="llm" ${S.form.llm?'checked':''}> Pedir palpites de personagem ao Claude</label><p class="dim sm">${S.form.llm?'O texto desta sessão vai para o Claude. O áudio fica aqui.':'Nada desta sessão sai da máquina.'}</p>`;
+const campoSessao=()=>`<label class="row">Sessão <input type="text" size="4" data-c="sessao" value="${esc(S.form.sessao)}"></label><p class="dim sm">Sugerida pelo nome do arquivo.</p>`;
+
+const V={
+A(){const it=S.fila.find(i=>i.id===S.item),pronta=it?.estado==='vozes';
+ const centro=S.nova?`<div class="st" style="gap:22px;max-width:620px"><h1>Nova transcrição</h1><div class="st">${campoGravs()}</div><div>${campoSessao()}</div><div class="st"><h2>Quem estava</h2>${campoGente()}</div><div class="st">${campoTrecho()}</div><div>${campoLlm()}</div><div class="row">${b('enfileira','Transcrever','go')}${b('fechaNova','Voltar')}</div></div>`
+ :!it?'<p>Escolha uma sessão na fila.</p>':!pronta?progresso(it)
+ :`<div class="st"><div class="row sp"><h1>Sessão 90</h1>${btPublicar()}</div>${D.gravacoes.map(g=>`<h2 style="margin-top:14px">${g.nome}</h2><div>${D.falas.map((f,i)=>f.g!==g.id?'':`<div class="f" id="f${i}"><span class="tm">${hh(f.t)}</span><select data-c="fala|${i}" aria-label="Falante"><option value="">${esc(quem(f,i))}</option>${presentes().map(p=>`<option value="${p.nome}">Só esta fala: ${p.nome}</option>`).join('')}</select><div>${texto(f)}</div></div>`).join('')}</div>`).join('')}</div>`;
+ const lado=pronta&&!S.nova?`<aside>
+  <details open><summary>Vozes (${faltam()?`faltam ${faltam()}`:'todas confirmadas'})</summary>${D.gravacoes.map(g=>`<p class="dim sm">${g.nome}</p>${D.vozes.filter(v=>v.g===g.id).map(v=>`<div class="v">${ouvir('v'+v.id,'Voz '+v.n)}<select data-c="voz|${v.id}" aria-label="Voz ${v.n}">${opGente(S.vozes[v.id].quem)}</select>${S.vozes[v.id].ok?'<span class="ok sm" style="grid-column:2">✓ Confirmada</span>':`<span style="grid-column:2">${b('conf|'+v.id,'Confirmar','sm',S.vozes[v.id].quem?'':'disabled')}</span>`}</div>`).join('')}`).join('')}<div style="margin-top:8px">${b('confTodas','Confirmar todas as sugestões')}</div></details>
+  <details open><summary>Dúvidas (${abertas().length})</summary>${Object.entries(D.duvidas).map(([k,d])=>`<div class="st" style="gap:6px;padding:8px 0"><div class="row sp"><span>${b('vai|'+falaDe(k),`“${d.dito}”`,'lk')} <span class="dim sm">${d.motivo}</span></span>${ouvir(k)}</div><div class="row">${opcoes(k)}</div></div>`).join('')}</details>
+  <details open><summary>Palpites incertos (${incertos().length})</summary>${incertos().map(i=>`<div class="st" style="gap:6px;padding:8px 0">${b('vai|'+i,esc(D.falas[i].tx),'lk sm')}<div class="row">${palpites(i)}</div></div>`).join('')}</details>
+  <details><summary>Trocas feitas (${Object.keys(D.trocas).length})</summary>${trocas()}</details></aside>`:'<aside></aside>';
+ return`<div class="A"><aside class="st"><div>${b('nova','+ Nova transcrição','go')}</div>${btPausa()}<div>${S.fila.map(i=>`<button class="it ${i.id===S.item&&!S.nova?'sel':''}" data-a="abre|${i.id}"><b>Sessão ${i.id}</b><span class="sm ${i.estado==='falha'?'bad':'dim'}">${situ(i)}</span>${i.estado==='rodando'?`<span class="bar"><i style="width:${i.pct}%"></i></span>`:''}</button>`).join('')}</div></aside><main>${centro}</main>${lado}</div>`},
+
+B(){if(S.casa&&!S.nova)return`<div class="B"><div class="row sp"><h1>Transcrições</h1><div class="row">${btPausa()}${b('nova','Nova transcrição',S.v==='D'?'':'go')}</div></div><div>${[...S.fila].map(i=>`<div class="lin"><h2>Sessão ${i.id}</h2><div><div class="${i.estado==='falha'?'bad':''}">${i.estado==='falha'?esc(i.msg):situ(i)}</div>${i.estado==='rodando'?`<div class="bar" style="margin-top:6px"><i style="width:${i.pct}%"></i></div>`:`<div class="dim sm">${i.gravs.length} ${i.gravs.length>1?'gravações':'gravação'}, ${i.horas}</div>`}</div><div class="row">${i.estado==='vozes'?b('abreB','Continuar','go'):acoes(i)}</div></div>`).join('')}</div></div>`;
+ const topo=(t)=>`<div class="row sp">${b('casa','← Transcrições','lk')}<span class="dim">${t}</span></div>`;
+ if(S.nova){const q=S.passo;const T=['Quais gravações?','Quem estava na mesa?','Alguma coisa diferente desta vez?'];
+  return`<div class="B">${topo('Nova transcrição')}<h1>${T[q]}</h1><div class="cart">${[()=>campoGravs()+'<div>'+campoSessao()+'</div>',campoGente,()=>'<div class="st">'+campoTrecho()+'</div><div>'+campoLlm()+'</div>'][q]()}</div><div class="row sp">${q?b('passo|'+(q-1),'Voltar'):'<span></span>'}${q<2?b('passo|'+(q+1),'Continuar','go'):b('enfileira','Transcrever','go')}</div></div>`}
+ const passos=['Vozes','Dúvidas','Ler o texto','Publicar'];let c='';
+ if(S.v==='D'&&S.passo<2)c=S.passo?etapaDuvidas():etapaVozes();
+ else if(S.passo===0){const v=D.vozes[S.iv],e=exemplo(v.id),st=S.vozes[v.id];c=`<div class="cart"><div class="row sp"><h1>De quem é esta voz?</h1><span class="dim">${S.iv+1} de ${D.vozes.length}</span></div><p class="dim">${D.gravacoes.find(g=>g.id===v.g).nome} · fala por ${v.minutos} min</p><div class="row">${[1,2,3].map(n=>ouvir(v.id+n,'Amostra '+n)).join('')}</div><blockquote>${texto(e)}</blockquote><div class="gente">${presentes().map(p=>b(`eh|${v.id}|${p.nome}`,`${p.nome}${p.personagem?`<br><span class="sm">${p.personagem}</span>`:''}${!st.ok&&v.sugestao===p.nome?`<br><span class="sm">Parece ser, ${v.certeza}%</span>`:''}`,st.ok&&st.quem===p.nome?'on':!st.ok&&v.sugestao===p.nome?'go':'')).join('')}</div></div><div class="row sp">${b('iv|-1','← Voz anterior','',S.iv?'':'disabled')}${S.iv<D.vozes.length-1?b('iv|1','Próxima voz →'):b('passo|1','Ir para as dúvidas →','go')}</div>`}
+ else if(S.passo===1){const L=[...Object.keys(D.duvidas).map(k=>['d',k]),...D.falas.map((f,i)=>f.inc?['p',i]:null).filter(Boolean)],[t,k]=L[S.ir],i=t==='d'?falaDe(k):k;c=`<div class="cart"><div class="row sp"><h1>${t==='d'?`O que foi dito em “${D.duvidas[k].dito}”?`:'Quem o Mestre interpretava?'}</h1><span class="dim">${S.ir+1} de ${L.length}</span></div><div>${ouvir('r'+k)} <span class="dim">${quem(D.falas[i],i)}, ${hh(D.falas[i].t)}</span></div><blockquote style="max-height:320px;overflow:auto">${texto(D.falas[i])}</blockquote><div class="gente">${t==='d'?opcoes(k):palpites(k)}</div></div><div class="row sp">${b('ir|-1','← Anterior','',S.ir?'':'disabled')}${S.ir<L.length-1?b('ir|1','Deixar para depois →'):b('passo|2','Ler o texto →','go')}</div>`}
+ if(S.passo===2&&S.v==='D'){const n=faltam()+abertas().length+incertos().length;c=`<div class="C"><div class="pend row sp"><span class="dim">${n?`${faltam()?`${faltam()} vozes, `:''}${abertas().length} dúvidas e ${incertos().length} palpites em aberto`:'Nada em aberto'}</span>${n?b('proxima','Próxima pendência ↓'):b('passo|3','Ir para publicar →','go')}</div>${corpoTexto()}</div>`}
+ else if(S.passo===2)c=D.gravacoes.map(g=>`<div><h2>${g.nome}</h2>${D.falas.map((f,i)=>f.g!==g.id?'':`<p style="padding:7px 0"><span class="tm">${hh(f.t)}</span> <select data-c="fala|${i}" aria-label="Falante" style="font-weight:600;border-color:transparent;padding:0"><option value="">${esc(quem(f,i))}</option>${presentes().map(p=>`<option value="${p.nome}">Só esta fala: ${p.nome}</option>`).join('')}</select> ${texto(f)}</p>`).join('')}</div>`).join('');
+ if(S.passo===3)c=`<div class="cart"><h1>${faltam()?`Faltam ${faltam()} vozes para publicar`:'Pronta para publicar'}</h1><p>A nota <b>Session_90-Transcricao.md</b> fica ao lado de Session_90.md, com ${abertas().length} dúvidas e ${incertos().length} palpites incertos marcados.</p><div class="row">${btPublicar()}${faltam()?b('passo|0','Voltar às vozes'):''}</div></div><div><h2>Trocas feitas</h2>${trocas()}</div>`;
+ return`<div class="B">${topo('Sessão 90')}<div class="passos">${passos.map((p,n)=>b('passo|'+n,`${p}<br><span class="dim sm">${[faltam()?`faltam ${faltam()}`:'prontas',`${abertas().length+incertos().length} em aberto`,'opcional',S.publicada?'feito':''][n]||'&nbsp;'}</span>`,S.passo===n?'sel':'')).join('')}</div>${c}</div>`},
+
+D(){if(S.casa&&!S.nova)return V.B();
+ const it=S.fila.find(i=>i.id===S.item),rod=S.fila.find(i=>i.estado==='rodando');
+ const centro=S.nova||it?.estado==='vozes'?V.B():`<div class="B"><div>${b('casa','← Transcrições','lk')}</div>${it?progresso(it):'<p>Este item saiu da fila.</p>'}</div>`;
+ const menu=S.menu?`<div class="row sp"><b>Fila</b>${b('menu','«','sm','aria-label="Recolher o menu" title="Recolher"')}</div>${b('nova','+ Nova transcrição')}${btPausa()}<div>${S.fila.map(i=>`<button class="it ${i.id===S.item&&!S.nova?'sel':''}" data-a="abre|${i.id}"><b>Sessão ${i.id}</b><span class="sm ${i.estado==='falha'?'bad':'dim'}">${situ(i)}</span>${i.estado==='rodando'?`<span class="bar"><i style="width:${i.pct}%"></i></span>`:''}</button>`).join('')}</div>`
+  :`${b('menu','»','sm','aria-label="Abrir o menu" title="Abrir a fila"')}${rod?`<div class="sm dim" title="${situ(rod)}">${rod.id}<br>${S.pausa?'❚❚':rod.pct+'%'}<div class="bar"><i style="width:${rod.pct}%"></i></div></div>`:''}`;
+ return`<div class="D ${S.menu?'':'min'}"><aside class="st">${menu}</aside><div>${centro}</div></div>`},
+
+C(){const pend=faltam()+abertas().length+incertos().length,rod=S.fila.find(i=>i.estado==='rodando');
+ const topo=`<header class="row sp"><div class="row"><b>${S.nova?'Nova transcrição':'Sessão 90'}</b>${!S.nova?`<span class="dim">${faltam()?`faltam ${faltam()} vozes, `:''}${abertas().length} dúvidas, ${incertos().length} palpites incertos</span>${pend?b('proxima','Próxima pendência ↓'):''}`:''}</div><div class="row">${b('gaveta',`Fila: ${rod?`sessão ${rod.id} ${S.pausa?'pausada':rod.pct+'%'}`:'parada'}`)}${S.nova?'':btPublicar()}</div></header>`;
+ const gav=S.gav?`<div class="gav st"><div class="row sp"><h1>Fila</h1>${b('gaveta','Fechar')}</div>${btPausa()}${b('nova','+ Nova transcrição')}${S.fila.map(i=>`<div class="st" style="gap:5px;border-top:1px solid var(--line);padding-top:10px"><div class="row sp"><b>Sessão ${i.id}</b><span class="sm ${i.estado==='falha'?'bad':'dim'}">${situ(i)}</span></div>${i.msg?`<span class="sm bad">${esc(i.msg)}</span>`:''}<div class="row">${i.estado==='vozes'?b('abre|90','Abrir'):acoes(i)}</div></div>`).join('')}</div>`:'';
+ if(S.nova)return`<div class="C">${topo}<main class="st" style="gap:26px"><div class="frase">Transcrever ${S.form.gravs.map((g,n)=>b('tiraG|'+n,esc(g)+' ×')).join(' e ')} ${b('maisG','+ gravação')} como a sessão <input type="text" size="3" data-c="sessao" value="${esc(S.form.sessao)}">, ${S.form.trecho?`de <input type="text" size="8" data-c="ini" value="${S.form.ini}"> até <input type="text" size="8" data-c="fim" value="${S.form.fim}"> ${b('inteira','usar inteira','lk')}`:b('sotrecho','inteira','lk')}, com ${S.form.gente.map((p,n)=>b('gente|'+n,p.presente?esc(p.nome):`<s>${esc(p.nome)}</s>`,p.presente?'on':'')).join(' ')} ${b('convidado','+ convidado')}, ${b('llm',S.form.llm?'com palpites do Claude':'sem enviar nada ao Claude','lk')}.</div><div>${b('enfileira','Transcrever','go')}</div></main>${gav}</div>`;
+ return`<div class="C">${topo}<main>${corpoTexto()}<details style="margin-top:30px"><summary>Trocas feitas pelo léxico (${Object.keys(D.trocas).length})</summary>${trocas()}</details></main>${gav}</div>`}
+};
+const ficha=(acao,t,sub,sel,feita)=>b(acao,`${t}<br><span class="sm ${feita?'ok':'dim'}">${feita?'✓ ':''}${esc(sub)}</span>`,(sel?'sel ':'')+(feita?'feita':''),sel?'aria-current="step"':'');
+const avanco=(feitas,total,t)=>`<div><div class="tot">${feitas} de ${total} ${t}</div><div class="bar" style="margin-top:6px"><i style="width:${feitas/total*100}%"></i></div></div>`;
+function etapaVozes(){const v=D.vozes[S.iv],e=exemplo(v.id),st=S.vozes[v.id],fim=S.iv===D.vozes.length-1;
+ return`<div class="nave">${avanco(D.vozes.length-faltam(),D.vozes.length,'vozes confirmadas')}${D.gravacoes.map(g=>`<div><p class="dim sm" style="margin-bottom:4px">${g.nome}</p><div class="grp">${D.vozes.map((x,n)=>x.g!==g.id?'':ficha('vaiV|'+n,'Voz '+x.n,S.vozes[x.id].ok?S.vozes[x.id].quem:'a decidir',n===S.iv,S.vozes[x.id].ok)).join('')}</div></div>`).join('')}</div>
+ <div class="cart"><h1>De quem é a voz ${v.n}?</h1><p class="dim">${D.gravacoes.find(g=>g.id===v.g).nome} · fala por ${v.minutos} min</p><div class="row">${[1,2,3].map(n=>ouvir(v.id+n,'Amostra '+n)).join('')}</div><blockquote>${texto(e)}</blockquote>
+ <div class="gente">${presentes().map(p=>{const meu=st.ok&&st.quem===p.nome,sug=!st.ok&&v.sugestao===p.nome;return b(`eh|${v.id}|${p.nome}`,`${meu?'✓ ':''}${p.nome}${p.personagem?`<br><span class="sm">${p.personagem}</span>`:''}${sug?`<br><span class="sm">Parece ser, ${v.certeza}%</span>`:''}`,meu?'esc':sug?'sug':'',`aria-pressed="${meu}"`)}).join('')}</div></div>
+ <div class="row sp">${b('iv|-1','← Voz anterior','',S.iv?'':'disabled')}${fim?b('passo|1','Ir para as dúvidas →',st.ok?'go':''):b('iv|1',st.ok?'Próxima voz →':'Deixar para depois →',st.ok?'go':'')}</div>`}
+function etapaDuvidas(){const L=[...Object.keys(D.duvidas).map(k=>['d',k]),...D.falas.map((f,i)=>f.inc?['p',i]:null).filter(Boolean)],[t,k]=L[S.ir],i=t==='d'?falaDe(k):k,f=D.falas[i];
+ const feita=([t,k])=>t==='d'?!!S.duv[k]:k in S.palpite,sub=([t,k])=>t==='d'?S.duv[k]||'em aberto':k in S.palpite?S.palpite[k]||'Só Mestre':'em aberto',ok=feita(L[S.ir]),fim=S.ir===L.length-1;
+ const grupo=(tipo,nome)=>`<div><p class="dim sm" style="margin-bottom:4px">${nome}</p><div class="grp">${L.map((x,n)=>x[0]!==tipo?'':ficha('vaiD|'+n,tipo==='d'?`“${D.duvidas[x[1]].dito}”`:hh(D.falas[x[1]].t),sub(x),n===S.ir,feita(x))).join('')}</div></div>`;
+ return`<div class="nave">${avanco(L.filter(feita).length,L.length,'resolvidas')}${grupo('d','Termos')}${grupo('p','Personagem do Mestre')}</div>
+ <div class="cart"><h1>${t==='d'?`O que foi dito em “${D.duvidas[k].dito}”?`:'Quem o Mestre interpretava?'}</h1><div>${ouvir('r'+k)} <span class="dim">${quem(f,i)}, ${hh(f.t)}</span></div><blockquote style="max-height:320px;overflow:auto">${texto(f,d=>d===k?`<mark>${S.duv[d]||D.duvidas[d].dito}</mark>`:S.duv[d]||D.duvidas[d].dito)}</blockquote><div class="gente">${t==='d'?opcoes(k):palpites(k)}</div>${t==='d'?caixaSempre(k):''}</div>
+ <div class="row sp">${b('ir|-1','← Anterior','',S.ir?'':'disabled')}${fim?b('passo|2','Ler o texto →',ok?'go':''):b('ir|1',ok?'Próxima dúvida →':'Deixar para depois →',ok?'go':'')}</div>`}
+// "sempre" é uma consequência da escolha, não outra resposta: por isso é caixa de marcar, e não botão
+function caixaSempre(k){const d=D.duvidas[k],r=S.duv[k];if(S.v!=='D'||!r||r===d.dito)return'';
+ return`<label class="sempre"><input type="checkbox" data-c="sempre|${k}" ${S['s'+k]?'checked':''}><span>Lembrar para as próximas sessões: “${d.dito}” é “${r}”${S['s'+k]&&d.motivo.includes('comum')?`<br><span class="dim sm">“${d.dito}” ${d.motivo}. Por isso vai como sugestão, e você ainda confirma cada vez.</span>`:''}</span></label>`}
+function corpoTexto(){return D.gravacoes.map(g=>`<h1 style="margin:26px 0 10px">${g.nome}</h1>${D.falas.map((f,i)=>{if(f.g!==g.id)return'';const ok=S.falante[i]||(f.v&&S.vozes[f.v].ok);const ds=Object.keys(D.duvidas).filter(d=>S.pop==='d:'+d&&falaDe(d)===i);
+  const pop=S.pop==='q:'+i?popQuem(f,i):ds.length?`<div class="pop"><div class="row">${ouvir('p'+ds[0],'Ouvir a fala')}<span class="dim">${D.duvidas[ds[0]].motivo}</span></div><div class="row">${opcoes(ds[0])}</div>${caixaSempre(ds[0])}</div>`:'';
+  return`<div class="f" id="f${i}"><div class="quem">${b('pop|q:'+i,esc(quem(f,i)),(ok?'lk':'falta sm')+'')}<div class="tm">${hh(f.t)}</div></div><div class="tx">${texto(f,d=>`<mark role="button" tabindex="0" class="${S.duv[d]?'res':''}" data-a="pop|d:${d}">${S.duv[d]||D.duvidas[d].dito}</mark>`)}</div>${pop}</div>`}).join('')}`).join('');}
+function opcoes(k){const d=D.duvidas[k],r=S.duv[k];return[...d.opcoes,d.dito].map(o=>b(`duv|${k}|${o}`,o===d.dito?`Manter “${o}”`:o,r===o?(S.v==='D'?'esc':'on'):'')).join('')+(S.v!=='D'&&r&&r!==d.dito?b('sempre|'+k,S['s'+k]?'✓ Sempre':'Trocar sempre','sm'):'')}
+function palpites(i){const f=D.falas[i];return b(`palp|${i}|${f.p}`,'É '+f.p,S.palpite[i]===f.p?(S.v==='D'?'esc':'on'):'')+b(`palp|${i}|`,'Só Mestre',S.palpite[i]===''?(S.v==='D'?'esc':'on'):'')}
+function trocas(){return Object.entries(D.trocas).map(([k,t])=>`<div class="row sp" style="padding:6px 0"><span>${S.desf[k]?`“${t.de}” <span class="dim sm">mantido</span>`:`<s class="dim">${t.de}</s> → ${t.para} <span class="dim sm">${t.origem}</span>`}</span>${b('desf|'+k,S.desf[k]?'Refazer':'Desfazer','sm')}</div>`).join('')}
+function popQuem(f,i){const v=f.v&&voz(f.v),st=v&&S.vozes[v.id],n=v?D.falas.filter(x=>x.v===v.id).length:1;
+ return`<div class="pop"><div class="row">${ouvir('q'+i,'Ouvir')}${v?`<span>${st.ok?`Voz ${v.n}, confirmada como ${st.quem}`:v.sugestao?`Parece ${v.sugestao}, ${v.certeza}%`:'Voz nova, sem sugestão'}</span>`:'<span>Não deu para saber de quem é.</span>'}</div>
+ ${v?`<div class="row"><span>Toda a voz ${v.n} (${v.minutos} min):</span>${presentes().map(p=>b(`eh|${v.id}|${p.nome}`,p.nome,st.ok?(st.quem===p.nome?'on':''):v.sugestao===p.nome?'go':'')).join('')}</div>`:''}
+ <div class="row sm"><span>Só esta fala:</span>${presentes().map(p=>b(`so|${i}|${p.nome}`,p.nome,S.falante[i]===p.nome?'on sm':'sm')).join('')}</div>${f.inc?`<div class="row"><span>Personagem:</span>${palpites(i)}</div>`:''}</div>`}
+function pendencia(){for(let i=0;i<D.falas.length;i++){const f=D.falas[i];if(f.v&&!S.falante[i]&&!S.vozes[f.v].ok)return['q:'+i,i];const d=abertas().find(d=>f.tx?.includes(`{${d}}`));if(d)return['d:'+d,i];if(incertos().includes(i))return['q:'+i,i]}return[null,0]}
+const rola=i=>requestAnimationFrame(()=>document.getElementById('f'+i)?.scrollIntoView({block:'center'}));
+const move=(id,n)=>{const i=S.fila.findIndex(x=>x.id==id),j=i+n;if(j<0||j>=S.fila.length||S.fila[i].estado!=='espera')return;[S.fila[i],S.fila[j]]=[S.fila[j],S.fila[i]]};
+let som;
+// lembra o passo e a rolagem da revisão ao sair dela
+S.lugar=[0,0];const guarda=()=>{if(S.v==='D'&&!S.nova&&!S.casa&&S.item===90)S.lugar=[S.passo,scrollY]};
+const X={
+ var(n){const k=Object.keys(NOMES);S.v=k[(k.indexOf(S.v)+ +n+4)%4];S.pop=null;S.gav=false;S.nova=false;S.passo=0;S.casa=S.v!=='D';S.item=90;try{history.replaceState(null,'','?variant='+S.v)}catch{}scrollTo(0,0)},
+ ouvir(k){clearTimeout(som);S.tocando=S.tocando===k?null:k;if(S.tocando)som=setTimeout(()=>{S.tocando=null;desenha()},2500)},
+ pausa(){S.pausa=!S.pausa},abre(id){guarda();S.item=+id;S.casa=false;if(+id===90&&S.v==='D'){S.passo=S.lugar[0];const y=S.lugar[1];requestAnimationFrame(()=>scrollTo(0,y))}else scrollTo(0,0);S.nova=false;S.gav=false},menu(){S.menu=!S.menu},nova(){guarda();S.nova=true;S.passo=0;S.gav=false},fechaNova(){S.nova=false},
+ casa(){guarda();S.casa=true;S.nova=false},abreB(){if(S.v==='D')return X.abre(90);S.casa=false;S.item=90;S.passo=0},passo(n){S.passo=+n;scrollTo(0,0)},
+ sobe(id){move(id,-1)},desce(id){move(id,1)},cancela(id){S.fila=S.fila.filter(i=>i.id!=id)},tenta(id){const i=S.fila.find(i=>i.id==id);i.estado='espera';delete i.msg},
+ conf(id){S.vozes[id].ok=true},confTodas(){for(const v of Object.values(S.vozes))if(v.quem)v.ok=true},
+ eh(id,n){if(S.v==='D'&&S.passo===0&&S.vozes[id].ok&&S.vozes[id].quem===n){S.vozes[id].ok=false;return}S.vozes[id]={quem:n,ok:true};S.pop=null;if(S.v==='B'&&S.iv<D.vozes.length-1)S.iv++},so(i,n){S.falante[i]=n;S.pop=null},
+ iv(n){S.iv+=+n},ir(n){S.ir+=+n},duv(k,o){if(S.v==='D'&&S.duv[k]===o){delete S.duv[k];delete S['s'+k]}else{S.duv[k]=o;if(o===D.duvidas[k].dito)delete S['s'+k]}},vaiV(n){S.iv=+n},vaiD(n){S.ir=+n},sempre(k){S['s'+k]=!S['s'+k]},palp(i,p){if(S.v==='D'&&S.palpite[i]===p)delete S.palpite[i];else S.palpite[i]=p},desf(k){S.desf[k]=!S.desf[k]},
+ publicar(){S.publicada=true},vai(i){rola(i)},pop(k){S.pop=S.pop===k?null:k},gaveta(){S.gav=!S.gav},
+ proxima(){const[p,i]=pendencia();S.pop=p;if(p)rola(i)},
+ tiraG(n){S.form.gravs.splice(n,1)},maisG(){S.form.gravs.push(`Session-91_p${S.form.gravs.length+1}.mp4`)},
+ gente(n){S.form.gente[n].presente=!S.form.gente[n].presente},convidado(){S.form.gente.push({nome:'Convidado '+(S.form.gente.length-4),presente:true})},
+ llm(){S.form.llm=!S.form.llm},sotrecho(){S.form.trecho=true},inteira(){S.form.trecho=false},
+ enfileira(){const id=+S.form.sessao||91;if(!S.fila.some(i=>i.id===id))S.fila.push({id,estado:'espera',gravs:[...S.form.gravs],horas:'4h10'});S.nova=false;S.item=id;S.casa=S.v!=='D';S.gav=S.v==='C'}
+};
+const C={sempre(_,k,e){S['s'+k]=e.checked},voz(v,id){S.vozes[id]={quem:v||null,ok:!!v}},fala(v,i){if(v)S.falante[i]=v},sessao(v){S.form.sessao=v},ini(v){S.form.ini=v},fim(v){S.form.fim=v},trecho(_,__,e){S.form.trecho=e.checked},llm(_,__,e){S.form.llm=e.checked}};
+function desenha(){
+ const rolagem=[...document.querySelectorAll('.A>*')].map(e=>e.scrollTop),det=[...document.querySelectorAll('details')].map(e=>e.open),mesma=document.getElementById('app').dataset.v===S.v;
+ app.innerHTML=V[S.v]();app.dataset.v=S.v;rot.textContent=`${S.v}: ${NOMES[S.v]}`;
+ if(mesma){document.querySelectorAll('.A>*').forEach((e,i)=>e.scrollTop=rolagem[i]||0);const ds=document.querySelectorAll('details');if(ds.length===det.length)ds.forEach((e,i)=>e.open=det[i])}
+}
+const app=document.getElementById('app'),rot=document.getElementById('rot');
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t||t.disabled)return;const[a,...x]=t.dataset.a.split('|');X[a](...x);desenha()});
+document.addEventListener('change',e=>{const t=e.target.closest('[data-c]');if(!t)return;const[a,...x]=t.dataset.c.split('|');C[a](t.value,x[0],t);desenha()});
+document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select,[contenteditable]'))return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){X.var(e.key==='ArrowRight'?1:-1);desenha()}if(e.key==='Enter'&&e.target.matches('mark[data-a]'))e.target.click()});
+desenha();
+}
+</script>
+</body>
+</html>
