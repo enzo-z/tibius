@@ -5,6 +5,7 @@ import json
 import shutil
 import socket
 import threading
+import uuid
 from pathlib import Path
 
 import pytest
@@ -149,6 +150,7 @@ def make_session(recording, tmp_path):
 
 def request_for(*recordings, **changes):
     return {
+        "id": uuid.uuid4().hex,
         "recordings": [
             {"path": str(path), "start": "00:00:30", "end": "00:00:45"}
             for path in recordings
@@ -186,6 +188,7 @@ def test_a_transcription_is_prepared_and_followed_to_the_end(
     assert suggestion == {"number": 37, "found": [37]}
 
     request = {
+        "id": "0123456789abcdef" * 2,
         "recordings": [
             {"path": str(parts[1]), "start": "", "end": ""},
             {"path": str(parts[0]), "start": "00:30", "end": " "},
@@ -271,9 +274,6 @@ def test_the_page_tells_the_stage_and_the_recording_in_progress(
     wait_until(lambda: browser.item["state"] == "done")
 
 
-def test_the_page_tells_when_the_work_has_not_stopped_yet(
-    open_page, engine, make_session, monkeypatch
-):
 def test_a_failed_transcription_has_nothing_under_way_beside_it(
     open_page, make_session
 ):
@@ -286,6 +286,9 @@ def test_a_failed_transcription_has_nothing_under_way_beside_it(
     assert [step["state"] for step in steps] == ["done", "failed"] + ["pending"] * 4
 
 
+def test_the_page_tells_when_the_work_has_not_stopped_yet(
+    open_page, engine, make_session, monkeypatch
+):
     windows = WindowsDouble()
     monkeypatch.setattr(processes, "_kernel32", windows)
     browser = open_page(engine)
@@ -328,6 +331,34 @@ def test_items_are_moved_and_canceled(open_page, make_session):
     assert (status, answer) == (422, {"error": "Este item não está mais na fila."})
 
 
+def test_a_request_sent_again_gives_the_item_it_already_made(open_page, make_session):
+    """As when the answer to the first one was lost on the way."""
+    browser = open_page()
+    browser.do("/api/pause")
+    recording = make_session("Session-37.mp4")
+    request = request_for(recording)
+    first = browser.do("/api/items", **request)
+    recording.unlink()  # what was accepted is not checked again
+
+    again = browser.do("/api/items", **request)
+
+    assert again == first
+    assert [item["id"] for item in browser.state["items"]] == [first["id"]]
+
+
+def test_the_same_recording_asked_in_another_request_is_another_item(
+    open_page, make_session
+):
+    browser = open_page()
+    browser.do("/api/pause")
+    recording = make_session("Session-37.mp4")
+
+    ids = [browser.do("/api/items", **request_for(recording))["id"] for _ in "12"]
+
+    assert [item["id"] for item in browser.state["items"]] == ids
+    assert len(set(ids)) == 2
+
+
 def test_a_failure_is_told_in_portuguese_and_can_be_tried_again(
     open_page, make_session
 ):
@@ -359,6 +390,10 @@ def test_a_failure_is_told_in_portuguese_and_can_be_tried_again(
         ({"session": "maio"}, "Número de sessão inválido"),
         ({"present": []}, "quem estava"),
         ({"guests": ["ana"]}, "mais de uma vez"),
+        ({"guests": ["Ana\u200b"]}, "mais de uma vez"),
+        ({"guests": ["\u3164"]}, "nome da pessoa"),
+        ({"present": ["Ana", " "]}, "nome da pessoa"),
+        ({"absent": ["Beto\0"]}, "não aparecem na tela"),
         ({"recordings": []}, "ao menos uma gravação"),
     ],
 )
@@ -403,10 +438,6 @@ def test_bad_timing_tells_which_recording_it_is_about(
 @pytest.mark.parametrize(
     ("start", "end", "side"),
     [
-        ({"guests": ["Ana\u200b"]}, "mais de uma vez"),
-        ({"guests": ["\u3164"]}, "nome da pessoa"),
-        ({"present": ["Ana", " "]}, "nome da pessoa"),
-        ({"absent": ["Beto\0"]}, "não aparecem na tela"),
         ("meia hora", "", "start"),
         ("00:10", "99", "end"),
         ("00:45", "00:30", "end"),
@@ -434,6 +465,25 @@ def test_a_recording_that_was_lost_is_not_blamed_on_the_timing(open_page, tmp_pa
 
     assert "Gravação não encontrada" in answer["error"]
     assert "field" not in answer
+
+
+def test_a_participant_kept_before_the_rules_for_names_can_still_be_present(
+    open_page, make_session, tmp_path
+):
+    old = ["Ana\u200b", "?" * 90]
+    file = tmp_path / "trabalho" / "participants.json"
+    file.parent.mkdir()
+    file.write_text(
+        json.dumps({"format_version": 1, "participants": old}), encoding="utf-8"
+    )
+    browser = open_page()
+    browser.do("/api/pause")
+    assert browser.state["participants"] == old
+
+    recording = make_session("Session-37.mp4")
+    browser.do("/api/items", **request_for(recording, present=old[:1], absent=old[1:]))
+
+    assert (browser.item["present"], browser.item["absent"]) == (old[:1], old[1:])
 
 
 def test_the_file_window_holds_neither_the_page_nor_the_queue(
@@ -480,25 +530,6 @@ def test_a_reading_that_does_not_end_is_given_up_from_the_page(
 
 
 def test_a_name_that_no_text_can_hold_does_not_take_the_choice_down(
-def test_a_participant_kept_before_the_rules_for_names_can_still_be_present(
-    open_page, make_session, tmp_path
-):
-    old = ["Ana\u200b", "?" * 90]
-    file = tmp_path / "trabalho" / "participants.json"
-    file.parent.mkdir()
-    file.write_text(
-        json.dumps({"format_version": 1, "participants": old}), encoding="utf-8"
-    )
-    browser = open_page()
-    browser.do("/api/pause")
-    assert browser.state["participants"] == old
-
-    recording = make_session("Session-37.mp4")
-    browser.do("/api/items", **request_for(recording, present=old[:1], absent=old[1:]))
-
-    assert (browser.item["present"], browser.item["absent"]) == (old[:1], old[1:])
-
-
     open_page, window, make_session
 ):
     browser = open_page()
@@ -673,6 +704,11 @@ def test_the_page_listens_only_on_this_machine(open_page):
         ("/api/items", b"{", 400),
         ("/api/items", b"[]", 400),
         ("/api/items", b"{}", 400),
+        (
+            "/api/items",
+            json.dumps(request_for("p1.mp4", id="../x")).encode(),
+            400,
+        ),
         ("/api/items/move", b'{"id": "a", "position": "0"}', 400),
         ("/api/suggestion", b'{"names": [1]}', 400),
         ("/api/nada", b"{}", 404),

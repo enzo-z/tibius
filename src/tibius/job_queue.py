@@ -102,13 +102,23 @@ class Queue:
     # A change that cannot be written to disk is refused whole, except for the pause.
 
     def add(
-        self, jobs: Sequence[Job], session: Session, use_claude: bool = True
+        self,
+        jobs: Sequence[Job],
+        session: Session,
+        use_claude: bool = True,
+        item_id: str | None = None,
     ) -> Item:
-        """Put a session at the end of the queue, with its recordings in this order."""
+        """Put a session at the end of the queue, with its recordings in this order.
+
+        With an `item_id` that is already there, returns that item and adds nothing.
+        """
         if not jobs:
             raise TibiusError("Escolha ao menos uma gravação.")
-        item = Item(uuid.uuid4().hex, tuple(jobs), session, use_claude)
+        item = Item(item_id or uuid.uuid4().hex, tuple(jobs), session, use_claude)
         with self._changing():
+            for known in self._items:
+                if known.id == item.id:
+                    return known
             _refuse_conflicts([job for i in (*self._items, item) for job in i.jobs])
             _refuse_repetition(jobs)
             self._commit((*self._items, item), self._paused)

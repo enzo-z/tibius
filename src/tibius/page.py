@@ -273,21 +273,27 @@ class _Content:
 
 
 def _add_item(page: Page, content: _Content) -> dict[str, Any]:
+    """The page chooses the id, so that sending again the same request is harmless."""
+    item_id = content.get("id", str)
+    if not re.fullmatch("[0-9a-f]{32}", item_id):
+        raise _Refused(400, "O pedido chegou incompleto.")
+    if any(item.id == item_id for item in page.queue.items):
+        return {"id": item_id}
     recordings = [_Content(one) for one in content.get("recordings", list)]
+    kept = page.participants.names  # maybe from before the present rules for names
     session = Session(
         parse_session_number(content.get("session", str)),
         *(
             tuple(name if name in kept else clean_name(name) for name in names)
             for names in map(content.texts, ("present", "absent", "guests"))
         ),
-    kept = page.participants.names  # maybe from before the present rules for names
     )
     use_claude = content.get("use_claude", bool)
     jobs = [
         _prepare(page, recording, position, session)
         for position, recording in enumerate(recordings)
     ]
-    return {"id": page.queue.add(jobs, session, use_claude).id}
+    return {"id": page.queue.add(jobs, session, use_claude, item_id).id}
 
 
 def _prepare(page: Page, recording: _Content, position: int, session: Session) -> Job:

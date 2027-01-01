@@ -198,6 +198,20 @@ def test_a_recording_changed_while_waiting_is_not_transcribed_as_if_it_were_the_
     assert log_of(engine) == []
 
 
+def test_a_request_that_is_already_in_the_queue_makes_no_other_item(
+    open_queue, make_session
+):
+    core, queue = open_queue()
+    queue.pause()
+    jobs = [excerpt_of(core, make_session("Sessão 1"))]
+
+    first = queue.add(jobs, SESSION, item_id="a")
+    again = queue.add(jobs, SESSION, item_id="a")
+
+    assert again == first
+    assert [item.id for item in queue.items] == ["a"]
+
+
 def test_an_item_needs_a_recording(open_queue):
     _, queue = open_queue()
 
@@ -506,20 +520,6 @@ def test_a_queue_file_with_nothing_wrong_is_accepted(open_queue, tmp_path):
     assert [item.id for item in queue.items] == ["a"]
 
 
-@pytest.mark.parametrize(
-    "content",
-    [
-        "",
-        '{"format_version": 3, "it',
-        "[]",
-        '{"format_version": 99}',
-        broken_queue(version=2),  # did not keep the session
-        '{"format_version": 3, "paused": "não", "items": []}',
-        broken_queue(state="xyz"),
-        broken_queue(recordings=[]),
-        broken_queue(id=None),
-        broken_queue(error=5),
-        broken_queue(stage="transcription", current=1),  # there is no second recording
 @pytest.mark.parametrize("name", ["Ana\u200b", "\u3164", "Ana\0", "...", "A" * 200])
 def test_a_name_kept_before_the_rules_for_names_does_not_lose_the_queue(
     open_queue, tmp_path, name
@@ -534,6 +534,20 @@ def test_a_name_kept_before_the_rules_for_names_does_not_lose_the_queue(
     assert queue.items[0].session.present == ("Ana", name)
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        "",
+        '{"format_version": 3, "it',
+        "[]",
+        '{"format_version": 99}',
+        broken_queue(version=2),  # did not keep the session
+        '{"format_version": 3, "paused": "não", "items": []}',
+        broken_queue(state="xyz"),
+        broken_queue(recordings=[]),
+        broken_queue(id=None),
+        broken_queue(error=5),
+        broken_queue(stage="transcription", current=1),  # there is no second recording
         broken_queue(part={"excerpt": {"start": "0", "end": "9"}}),
         broken_queue(part={"participants": "6"}),
         broken_queue(part={"participants": 0}),

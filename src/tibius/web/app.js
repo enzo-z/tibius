@@ -54,6 +54,7 @@ async function update() {
   shown = number;
   const first = state === null;
   state = answer;
+  if (draft?.refusal?.unconfirmed && state.items.some((item) => item.id === draft.id)) entered(draft);
   if (first) openView();
   else refresh();
 }
@@ -85,9 +86,13 @@ async function attempt(action, done) {
   await update().catch(() => {}); // the periodic one tells when there is no answer
 }
 
-/** Shows it beside the field to correct, if there is one, and takes the user there. */
-function showProblem(message, field) {
+/**
+ * Shows it beside the field to correct, if there is one on the screen, and takes the user
+ * there, unless it comes late and the user is already in another.
+ */
+function showProblem(message, field, { focus = true } = {}) {
   if (!problem) return;
+  if (!field?.checkVisibility()) field = null;
   problemHome ??= problem.previousElementSibling;
   for (const marked of app.querySelectorAll("[aria-describedby~=problem]")) {
     marked.removeAttribute("aria-invalid");
@@ -101,9 +106,14 @@ function showProblem(message, field) {
   if (field) {
     if (field.matches("input")) field.setAttribute("aria-invalid", "true");
     describe(field, true);
-    field.focus();
+    if (focus) field.focus();
   }
   problem.scrollIntoView({ block: "nearest" });
+}
+
+/** Takes it away if it is still the one shown, when what it tells is no longer so. */
+function forgetProblem(message) {
+  if (message && problem?.textContent === message) showProblem("");
 }
 
 /** Ties the problem to a field, besides what already describes it. */
@@ -212,14 +222,14 @@ function refresh() {
   });
 }
 
-/** Tells, in the other views, that what was sent from the draft was refused. */
+/** Tells, in the other views, what went wrong with the draft meanwhile. */
 function drawRefusal() {
-  const text = viewOpen().name !== "nova" && draft?.refusal?.text;
+  const text = viewOpen().name !== "nova" && draft?.refusal?.elsewhere;
   refusal.hidden = !text;
   if (!text || refusal.drawn === draft.refusal) return;
   refusal.drawn = draft.refusal;
   refusal.replaceChildren(
-    `A transcrição que você preparou não entrou na fila. ${text} `,
+    `${text} `,
     el("a", { href: "#nova" }, "Voltar a ela"),
   );
 }
@@ -448,7 +458,7 @@ function openList(main) {
         list,
         items.map((item) => ({
           key: item.id,
-          data: [item, whichOne(item), neighbor(item, -1), neighbor(item, 1)],
+          data: [item, whichOne(item), canceling.has(item.id), neighbor(item, -1), neighbor(item, 1)],
           build: () => itemLine(item),
         })),
       );
@@ -486,9 +496,18 @@ function neighbor(item, step) {
   return state.items[position] ? position : null;
 }
 
+const canceling = new Set(); // the ids of the items: an engine may take a while to end
+
 function itemActions(item) {
   const name = nameOf(item);
   const row = el("div", { class: "row end" });
+  const ended = item.state === "done" || item.state === "failed";
+  if (canceling.has(item.id)) {
+    row.append(
+      button(ended ? "Tirando…" : "Cancelando…", () => {}, { off: true, class: "small", "data-control": "cancel" }),
+    );
+    return row;
+  }
   if (item.state === "waiting" && state.items.filter((other) => other.state === "waiting").length > 1) {
     for (const [step, sign, where] of [[-1, "↑", "para cima"], [1, "↓", "para baixo"]]) {
       const position = neighbor(item, step);
@@ -516,7 +535,6 @@ function itemActions(item) {
       ),
     );
   }
-  const ended = item.state === "done" || item.state === "failed";
   const verb = ended ? "Tirar da fila" : "Cancelar";
   row.append(
     button(
@@ -528,7 +546,17 @@ function itemActions(item) {
           yes: ended ? "Tirar da fila" : "Cancelar o item",
           no: "Manter na fila",
         });
-        if (sure) await attempt(() => call("/api/items/cancel", { id: item.id }), `${name} saiu da fila.`);
+        if (!sure) return;
+        canceling.add(item.id);
+        refresh();
+        await attempt(async () => {
+          try {
+            await call("/api/items/cancel", { id: item.id });
+          } finally {
+            canceling.delete(item.id);
+          }
+        }, `${name} saiu da fila.`);
+        refresh();
       },
       { class: "small", "data-control": "cancel", "aria-label": `${verb}: ${name}` },
     ),
@@ -578,7 +606,7 @@ function openItem(main, id) {
       item
         ? {
             key: "item",
-            data: [item, whichOne(item), state.paused, state.pausing, neighbor(item, -1), neighbor(item, 1)],
+            data: [item, whichOne(item), canceling.has(item.id), state.paused, state.pausing, neighbor(item, -1), neighbor(item, 1)],
             build: () => itemDetails(item),
           }
         : { key: "gone", data: 0, build: () => el("p", {}, "Este item não está mais na fila.") },
@@ -643,6 +671,7 @@ const newDraft = () => ({
   session: "",
   sessionTyped: false,
   hint: "",
+  suggesting: 0, // how many times the session was looked for in the names
   choosing: false,
   reading: null, // the choice whose recordings are being read, after the window closed
   people: state.participants, // as shown here, whatever another tab does
@@ -653,11 +682,13 @@ const newDraft = () => ({
   excerpt: false,
   useClaude: true,
   sending: false,
-  refusal: null, // why it did not enter the queue
+  refusal: null, // why it did not enter the queue, or the recordings were not chosen
+  id: null, // of the request that was sent, and of the item it becomes
+  content: null, // what was sent in it
 });
 
-const isFilled = ({ recordings, sessionTyped, absent, guests, typed }) =>
-  recordings.length || sessionTyped || absent.size || guests.length || typed.usual || typed.guest;
+const isFilled = ({ choosing, recordings, sessionTyped, absent, guests, typed }) =>
+  choosing || recordings.length || sessionTyped || absent.size || guests.length || typed.usual || typed.guest;
 
 const QUESTIONS = [
   ["Gravações e sessão", "Quais gravações?"],
@@ -738,11 +769,12 @@ function openDraft(main) {
   drawDraft();
 }
 
+const STILL_READING = "As gravações escolhidas ainda estão sendo lidas. Espere terminar ou desista da leitura.";
+const STILL_OPEN = "A janela de escolha ainda está aberta. Escolha as gravações nela ou feche-a antes de continuar.";
+
 function missingInRecordings() {
-  if (draft.reading)
-    return { text: "As gravações escolhidas ainda estão sendo lidas. Espere terminar ou desista da leitura.", at: "#give-up" };
-  if (draft.choosing)
-    return { text: "A janela de escolha ainda está aberta. Escolha as gravações nela ou feche-a antes de continuar.", at: "#choose" };
+  if (draft.reading) return { text: STILL_READING, at: "#give-up" };
+  if (draft.choosing) return { text: STILL_OPEN, at: "#choose" };
   if (!draft.recordings.length) return { text: "Escolha ao menos uma gravação.", at: "#choose" };
   if (draft.recordings.some((recording) => recording.error))
     return { text: "Tire da lista as gravações que não podem ser lidas.", at: "li:has(.bad) [data-control=remove]" };
@@ -752,8 +784,8 @@ function missingInRecordings() {
 
 function missingInPeople() {
   return (
-    nameLeft("usual", "Adicionar") ??
-    nameLeft("guest", "Adicionar convidado") ??
+    nameLeft(draft, "usual", "Adicionar") ??
+    nameLeft(draft, "guest", "Adicionar convidado") ??
     (present(draft).length || draft.guests.length
       ? undefined
       : { text: "Marque ao menos uma pessoa que estava na sessão.", at: "input" })
@@ -761,46 +793,68 @@ function missingInPeople() {
 }
 
 /** A name that was typed and not added, which would be lost without notice. */
-function nameLeft(field, action) {
-  const name = draft.typed[field].trim();
+function nameLeft({ typed }, field, action) {
+  const name = plainName(typed[field]);
   if (name) return { text: `“${name}” ainda não foi adicionado. Use “${action}” ou apague o nome.`, at: `#${field}` };
 }
 
 const present = ({ people, absent }) => people.filter((name) => !absent.has(name));
 
+const contentOf = ({ recordings, excerpt, session, people, absent, guests, useClaude }) => ({
+  recordings: recordings.map(({ path, start, end }) => ({
+    path,
+    start: excerpt ? start : "",
+    end: excerpt ? end : "",
+  })),
+  session,
+  present: present({ people, absent }),
+  absent: people.filter((name) => absent.has(name)),
+  guests,
+  use_claude: useClaude,
+});
+
 async function enqueue() {
   const sent = draft;
+  const content = contentOf(sent);
+  const written = JSON.stringify(content);
+  if (sent.content !== written) {
+    // the same content goes with the same id, and the tool does not add it twice
+    sent.content = written;
+    sent.id = crypto.randomUUID().replaceAll("-", "");
+  }
+  sent.refusal = null;
   sent.sending = true;
   drawDraft();
   announce("Conferindo as gravações…");
   try {
-    const { id } = await call("/api/items", {
-      recordings: sent.recordings.map(({ path, start, end }) => ({
-        path,
-        start: sent.excerpt ? start : "",
-        end: sent.excerpt ? end : "",
-      })),
-      session: sent.session,
-      present: present(sent),
-      absent: sent.people.filter((name) => sent.absent.has(name)),
-      guests: sent.guests,
-      use_claude: sent.useClaude,
-    });
+    await call("/api/items", { id: sent.id, ...content });
     await update().catch(() => {});
-    draft = null; // only now, so that until here this is the one that opens
-    announce("O item entrou na fila.");
-    // not over another view that was opened meanwhile
-    if (viewOpen().name === "nova") location.hash = `item/${id}`;
+    entered(sent); // only now, so that until here this is the one that opens
   } catch (error) {
     sent.sending = false;
-    sent.refusal = {
-      text: error.message,
-      recording: error.field && sent.recordings[error.field.recording],
-      side: error.field?.side,
-    };
+    if (error instanceof Unreachable) {
+      const text = "A ferramenta não respondeu, e não dá para saber se a transcrição entrou na fila. Use “Transcrever” de novo: se ela já entrou, não será repetida.";
+      sent.refusal = { text, elsewhere: text, unconfirmed: true };
+      await update().catch(() => {}); // it may show that it entered
+      if (draft !== sent) return;
+    } else {
+      sent.refusal = {
+        text: error.message,
+        elsewhere: `A transcrição que você preparou não entrou na fila. ${error.message}`,
+        recording: error.field && sent.recordings[error.field.recording],
+        side: error.field?.side,
+      };
+    }
     if (viewOpen().name === "nova") openView();
     else refresh();
   }
+}
+
+function entered(sent) {
+  draft = null;
+  announce("O item entrou na fila.");
+  // not over another view that was opened meanwhile
+  if (viewOpen().name === "nova") location.hash = `item/${sent.id}`;
 }
 
 function showRefusal() {
@@ -933,6 +987,7 @@ function recordingLine(chosen, recording, position) {
         "Tirar",
         () => {
           showProblem("");
+          chosen.refusal = null;
           chosen.recordings.splice(position, 1);
           drawRecordings();
           if (!chosen.recordings.length) document.getElementById("choose").focus();
@@ -946,6 +1001,7 @@ function recordingLine(chosen, recording, position) {
 
 async function chooseRecordings(chosen) {
   showProblem("");
+  chosen.refusal = null;
   chosen.choosing = true;
   drawRecordings();
   try {
@@ -957,6 +1013,7 @@ async function chooseRecordings(chosen) {
       if (choice.id !== id) throw new Error("A escolha foi refeita em outra aba. Escolha de novo.");
       if (choice.reading && !chosen.reading) {
         chosen.reading = id;
+        forgetProblem(STILL_OPEN);
         drawRecordings();
       }
     } while (choice.open);
@@ -969,27 +1026,38 @@ async function chooseRecordings(chosen) {
     }
     await suggestSession(chosen);
   } catch (error) {
-    if (draft === chosen) showProblem(error.message);
+    if (draft === chosen && viewOpen().name === "nova") showProblem(error.message);
+    else chosen.refusal = { text: error.message, elsewhere: `As gravações não foram escolhidas. ${error.message}` };
   } finally {
     chosen.choosing = false;
     chosen.reading = null;
+    forgetProblem(STILL_OPEN);
+    forgetProblem(STILL_READING);
     if (document.activeElement?.id === "give-up") document.getElementById("choose").focus();
     drawRecordings();
   }
 }
 
 async function suggestSession(chosen) {
+  const asked = ++chosen.suggesting;
   const names = chosen.recordings.map(({ name }) => name);
-  const { number, found } = names.length
-    ? await call("/api/suggestion", { names })
-    : { number: null, found: [] };
+  let number = null;
+  let found = null;
+  try {
+    if (names.length) ({ number, found } = await call("/api/suggestion", { names }));
+  } catch {
+    // the user can tell the number, and the hint asks for it
+  }
+  if (asked !== chosen.suggesting) return; // the recordings are others by now
   chosen.hint = !names.length
     ? ""
-    : found.length > 1
-      ? `Os nomes indicam sessões diferentes: ${found.join(" e ")}. Informe a certa.`
-      : number === null
-        ? "O nome da gravação não diz a sessão. Informe o número."
-        : `O nome da gravação indica a sessão ${number}. Confira.`;
+    : !found
+      ? "Não foi possível ver a sessão pelo nome da gravação. Informe o número."
+      : found.length > 1
+        ? `Os nomes indicam sessões diferentes: ${found.join(" e ")}. Informe a certa.`
+        : number === null
+          ? "O nome da gravação não diz a sessão. Informe o número."
+          : `O nome da gravação indica a sessão ${number}. Confira.`;
   // what the user typed prevails
   if (!chosen.sessionTyped) chosen.session = number === null ? "" : String(number);
   drawRecordings();
@@ -997,47 +1065,106 @@ async function suggestSession(chosen) {
 
 // Second question: who was there
 
-function peopleStep() {
-  draft.people = state.participants;
-  const area = el("div", { class: "stack" });
-  const redraw = (focus) => {
-    showProblem("");
-    area.replaceChildren(...peopleParts(redraw));
-    if (focus) (area.querySelector(focus) ?? area.querySelector("button, input"))?.focus();
-  };
-  redraw();
-  return [area];
-}
-
 const LONGEST_NAME = 80; // as in session.py
 
-function peopleParts(redraw) {
-  const names = draft.people;
-  const changePeople = async (path, name, done) => {
+/** Without what does not show, as in session.py. */
+const plainName = (name) =>
+  name
+    .replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, "")
+    .normalize("NFC")
+    .trim()
+    .replace(/\s+/g, " ");
+
+const peopleUnderway = new Set(); // the changes to the usual ones not answered yet
+let peopleAsked = 0;
+let peopleShown = 0;
+let drawPeople = () => {};
+
+function peopleStep() {
+  const chosen = draft; // an answer may come when it is no longer the one being prepared
+  chosen.people = state.participants;
+  const area = el("div", { class: "stack" });
+  // only what changed is redrawn: the user may be typing when the answer comes
+  drawPeople = () =>
+    keepingFocus(() => {
+      keep(area, peopleParts());
+      const guests = area.querySelector("#guests");
+      guests.hidden = !chosen.guests.length;
+      keep(guests, chosen.guests.map((name) => ({ key: `guest:${name}`, data: 0, build: () => guestLine(name) })));
+    });
+
+  const changePeople = async (path, name, done, field) => {
     showProblem("");
+    const change = JSON.stringify([path, name]);
+    if (peopleUnderway.has(change)) return;
+    peopleUnderway.add(change);
+    const number = ++peopleAsked;
     try {
       const { participants } = await call(path, { name });
-      state.participants = draft.people = participants;
+      if (number > peopleShown) {
+        peopleShown = number;
+        state.participants = chosen.people = participants;
+      }
       done();
-      redraw("#usual");
+      drawPeople(); // the one on the screen, if the user left and came back
     } catch (error) {
-      showProblem(error.message, document.getElementById("usual"));
+      const active = document.activeElement;
+      const input = field && document.getElementById(field);
+      const free = active === document.body || input?.closest(".field").contains(active);
+      showProblem(error.message, input, { focus: free });
+    } finally {
+      peopleUnderway.delete(change);
     }
   };
+  const addUsual = (input) => {
+    const name = input.value;
+    input.focus();
+    changePeople(
+      "/api/participants/add",
+      name,
+      () => {
+        if (chosen.typed.usual !== name) return; // the next name is already being typed
+        forgetProblem(nameLeft(chosen, "usual", "Adicionar")?.text);
+        chosen.typed.usual = "";
+        const now = document.getElementById("usual");
+        if (now) now.value = "";
+      },
+      "usual",
+    );
+  };
   const addGuest = (input) => {
-    const name = input.value.trim().replace(/\s+/g, " ");
-    const taken = [...names, ...draft.guests].map((one) => one.toLowerCase());
+    const name = plainName(input.value);
+    const taken = [...chosen.people, ...chosen.guests].map((one) => plainName(one).toLowerCase());
     const length = [...name].length;
     if (!/[\p{L}\p{N}]/u.test(name))
       return showProblem("Escreva o nome do convidado, com ao menos uma letra.", input);
     if (length > LONGEST_NAME)
       return showProblem(`O nome tem ${length} caracteres, e o máximo é ${LONGEST_NAME}. Encurte-o.`, input);
     if (taken.includes(name.toLowerCase())) return showProblem(`“${name}” já está na lista.`, input);
-    draft.guests.push(name);
-    draft.typed.guest = "";
-    redraw("#guest");
+    showProblem("");
+    chosen.guests.push(name);
+    chosen.typed.guest = input.value = "";
+    input.focus();
+    drawPeople();
   };
-  return [
+  const guestLine = (name) =>
+    el(
+      "li",
+      { class: "guest" },
+      el("span", {}, name),
+      button(
+        "Tirar",
+        () => {
+          showProblem("");
+          chosen.guests.splice(chosen.guests.indexOf(name), 1);
+          drawPeople();
+          if (!chosen.guests.length) document.getElementById("guest").focus();
+        },
+        { class: "small", "data-control": "remove", "aria-label": `Tirar o convidado ${name}` },
+      ),
+    );
+
+  const usualPeople = (names) =>
     names.length
       ? el(
           "fieldset",
@@ -1050,23 +1177,24 @@ function peopleParts(redraw) {
             names.map((name) =>
               el(
                 "li",
-                {},
+                { "data-key": `person:${name}` },
                 el(
                   "label",
                   { class: "person" },
                   el("input", {
                     type: "checkbox",
-                    checked: !draft.absent.has(name),
+                    "data-control": "present",
+                    checked: !chosen.absent.has(name),
                     onchange: ({ target }) =>
-                      target.checked ? draft.absent.delete(name) : draft.absent.add(name),
+                      target.checked ? chosen.absent.delete(name) : chosen.absent.add(name),
                   }),
                   el("span", {}, name),
                 ),
-                draft.editingPeople &&
+                chosen.editingPeople &&
                   button(
                     "Tirar",
-                    () => changePeople("/api/participants/remove", name, () => draft.absent.delete(name)),
-                    { class: "small", "aria-label": `Tirar ${name} dos participantes habituais` },
+                    () => changePeople("/api/participants/remove", name, () => chosen.absent.delete(name)),
+                    { class: "small", "data-control": "remove", "aria-label": `Tirar ${name} dos participantes habituais` },
                   ),
               ),
             ),
@@ -1077,53 +1205,49 @@ function peopleParts(redraw) {
           { class: "stack tight" },
           el("h2", {}, "Comece pela lista de quem costuma jogar"),
           el("p", {}, "Adicione cada participante habitual, você incluído. Nas próximas transcrições todos já vêm marcados, e é só desmarcar quem faltou. Os nomes ficam só neste computador."),
-        ),
-    draft.editingPeople &&
-      nameField("usual", "Novo participante habitual", "Adicionar", (input) =>
-        changePeople("/api/participants/add", input.value, () => (draft.typed.usual = "")),
-      ),
-    names.length > 0 &&
-      el(
-        "div",
-        {},
-        button(
-          draft.editingPeople ? "Concluir a edição da lista" : "Editar a lista de habituais",
-          () => {
-            const left = nameLeft("usual", "Adicionar");
-            if (left) return showProblem(left.text, document.querySelector(left.at));
-            draft.editingPeople = !draft.editingPeople;
-            redraw("#edit-people");
-          },
-          { class: "small", id: "edit-people", "aria-expanded": String(draft.editingPeople) },
-        ),
-      ),
+        );
+  const editButton = () =>
     el(
       "div",
-      { class: "stack tight divided" },
-      el("h2", {}, "Convidados desta sessão"),
-      draft.guests.length > 0 &&
-        el(
-          "ul",
-          { class: "plain row" },
-          draft.guests.map((name, position) =>
-            el(
-              "li",
-              { class: "guest" },
-              el("span", {}, name),
-              button(
-                "Tirar",
-                () => {
-                  draft.guests.splice(position, 1);
-                  redraw("#guest");
-                },
-                { class: "small", "aria-label": `Tirar o convidado ${name}` },
-              ),
-            ),
+      {},
+      button(
+        chosen.editingPeople ? "Concluir a edição da lista" : "Editar a lista de habituais",
+        () => {
+          showProblem("");
+          const left = nameLeft(chosen, "usual", "Adicionar");
+          if (left) return showProblem(left.text, document.querySelector(left.at));
+          chosen.editingPeople = !chosen.editingPeople;
+          drawPeople();
+        },
+        { class: "small", "data-control": "edit", "aria-expanded": String(chosen.editingPeople) },
+      ),
+    );
+  const peopleParts = () => {
+    const { people, editingPeople } = chosen;
+    return [
+      { key: "people", data: [people, editingPeople], build: () => usualPeople(people) },
+      editingPeople && {
+        key: "usual",
+        data: 0,
+        build: () => nameField("usual", "Novo participante habitual", "Adicionar", addUsual),
+      },
+      people.length > 0 && { key: "edit", data: editingPeople, build: editButton },
+      {
+        key: "guests",
+        data: 0,
+        build: () =>
+          el(
+            "div",
+            { class: "stack tight divided" },
+            el("h2", {}, "Convidados desta sessão"),
+            el("ul", { class: "plain row", id: "guests" }),
+            nameField("guest", "Nome do convidado", "Adicionar convidado", addGuest),
           ),
-        ),
-      nameField("guest", "Nome do convidado", "Adicionar convidado", addGuest),
-    ),
-  ].filter(Boolean);
+      },
+    ].filter(Boolean);
+  };
+  drawPeople();
+  return [area];
 }
 
 /** A name and its button. Enter adds the name instead of going to the next question. */
