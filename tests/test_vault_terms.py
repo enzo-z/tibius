@@ -151,7 +151,7 @@ def test_every_name_in_a_composed_title_is_recognized(
         ("Siif Duthar", "Siff Duthar"),
         ("Zentorin", "Zentarin"),
         ("A Costa Selvagem", "Costa Selvagem"),
-        ("A Costa Menagerrie", "Costa Selvagem"),
+        ("A Costa Menagerie", "Costa Selvagem"),
         (unicodedata.normalize("NFD", "Baradhür"), "Baradhür"),
     ],
 )
@@ -966,11 +966,11 @@ def test_the_name_of_a_file_is_replaced_by_its_own_term(
     assert corrected(core, recording) == ["Torre Sorba"]
 
 
-@pytest.mark.parametrize("title", ["Sorba", "Sórba"])
+@pytest.mark.parametrize("title", ["Sorba", "SORBA"])
 def test_a_variant_of_a_term_decided_by_enzo_is_decided(
     make_core, recording, vault, lexicon_of, title
 ):
-    """Even if the variant itself does not have the mark, or is misspelled."""
+    """Even if the variant itself does not have the mark, or is in capital letters."""
     base = lexicon_of(old_term("Zorba", "Sorba") | {"sources": ["enzo", OLD]})
     add_note(vault, f"Characters/{title}.md")
     core = make_core(ScriptedTranscriber(title), lexicon=base)
@@ -979,6 +979,19 @@ def test_a_variant_of_a_term_decided_by_enzo_is_decided(
     assert listed(core.read_lexicon()) == [
         ([(title, f"vault/Characters/{title}.md"), ("Zorba", "enzo", OLD)], "Zorba")
     ]
+
+
+@pytest.mark.parametrize("title", ["Sórba", "Sorrba", "Sorbam"])
+def test_a_title_that_looks_like_a_variant_enzo_decided_is_another_name(
+    make_core, recording, vault, lexicon_of, title
+):
+    """It may be someone else, so what was said right is not changed."""
+    base = lexicon_of(old_term("Zorba", "Sorba") | {"sources": ["enzo", OLD]})
+    add_note(vault, f"Characters/{title}.md")
+    core = make_core(ScriptedTranscriber(f"{title} e Sorba"), lexicon=base)
+
+    assert corrected(core, recording) == [f"{title} e Zorba"]
+    assert term_named(core.read_lexicon(), title).note == f"Characters/{title}.md"
 
 
 @pytest.mark.parametrize(
@@ -1217,38 +1230,77 @@ MISSPELLINGS = {
     "m and n": lambda name: re.sub(
         r"[mn]\b", lambda end: {"m": "n", "n": "m"}[end[0]], name
     ),
-    "hyphens": lambda name: name.replace(" ", "-"),
     "many": lambda name: name.replace(" ", "").lower() + name[-1],
+}
+# of a name as it is in a file: what changes is not a letter
+FILE_NAMES = {
+    "hyphens": lambda name: name.replace(" ", "-"),
+    "underscores": lambda name: name.replace(" ", "_"),
+    "glued": lambda name: name.replace(" ", ""),
+    "case": str.upper,
 }
 
 
-@pytest.mark.parametrize("misspell", MISSPELLINGS.values(), ids=MISSPELLINGS)
+def same_letters(name):
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def letters_of(name):
+    """Without accents, signs, spaces and doubled letters."""
+    plain = unicodedata.normalize("NFKD", name).casefold()
+    return re.sub(r"(.)\1+", r"\1", "".join(filter(str.isalnum, plain)))
+
+
+@pytest.mark.parametrize(
+    "misspell",
+    [*MISSPELLINGS.values(), *FILE_NAMES.values()],
+    ids=[*MISSPELLINGS, *FILE_NAMES],
+)
 def test_no_pair_of_notes_undoes_a_decision_of_enzo(
     make_core, recording, vault, misspell
 ):
-    """With the title and with the name in parentheses, whichever goes first."""
-    decided = {}
+    """With the title and with the name in parentheses, whichever goes first.
+
+    A misspelled form is the form. A variant is only itself, as it is in a file or with
+    an article: with another letter, it may be someone else, and stays as spoken.
+    """
+    itself = misspell in (MISSPELLINGS["article"], *FILE_NAMES.values())
+    forms, variants = {}, {}
     for term in Lexicon.load().terms:
-        if "enzo" in term.sources:
-            decided |= {form: form for form in term.forms.values()}
+        sure = "enzo" in term.sources
+        if sure:
+            forms |= {form: form for form in term.forms.values()}
         for variant in term.variants:
             if "enzo" in variant.sources and not variant.ambiguous:
-                decided[variant.text] = term.forms[variant.lang]
-    assert len(decided) >= 50
-    titles = [misspell(name) for name in decided]
+                # without the mark in the term, a title may still write its form
+                variants[variant.text] = term.forms[variant.lang], sure
+    assert len(forms) >= 20
+    assert len(variants) >= 30
+    titles = [misspell(name) for name in (*forms, *variants)]
     # the article stays as spoken
     said = [title.removeprefix("O ") for title in titles]
     (vault / "Lore" / "Cobalt Soul.md").unlink()  # it would protect its own term
+    core = make_core(ScriptedTranscriber(*said))
+    wanted = list(forms)
+    without_notes = corrected(core, recording)[len(forms) :]
+    for name, before in zip(variants, without_notes, strict=True):
+        form, sure = variants[name]
+        # "Sif Duthar" with another "r" is still "Siff Duthar" misspelled
+        of_the_form = sure and letters_of(before) == letters_of(form)
+        exact = itself or misspell(name) == name or of_the_form
+        wanted.append(form if exact else before)
+    assert itself == (wanted[len(forms) :] == [form for form, _ in variants.values()])
     for folders in (("Characters", "Lore"), ("Lore", "Characters")):
         notes = []
         for position, title in enumerate(titles):
             other = f"Torre {position} ({title})"
             for folder, name in zip(folders, (title, other), strict=True):
                 notes.append(add_note(vault, f"{folder}/{position}/{name}.md"))
-        texts = corrected(make_core(ScriptedTranscriber(*said)), recording)
-        # a right name in capital letters stays as it was transcribed
-        assert [text.casefold() for text in texts] == [
-            form.casefold() for form in decided.values()
+        texts = corrected(core, recording)
+        # a right name in capital letters stays as it was transcribed, and a title
+        # is read with its accents composed
+        assert [same_letters(text) for text in texts] == [
+            same_letters(name) for name in wanted
         ]
         for note in notes:
             note.unlink()

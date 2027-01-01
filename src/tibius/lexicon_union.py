@@ -97,14 +97,20 @@ class _Union:
     def as_decided(self, title: str) -> Writing:
         """The name in a title as Enzo decided it, with who says so if that changed it.
 
-        He decided the words in it, or the whole name, which the title misspells.
+        He decided the words in it, or the whole name. The title may misspell a form. A
+        variant with another letter may be someone else: it only counts as a file has it.
         """
         name = _corrected(" ".join(title.replace("_", " ").split()), self._decided)
         if not self._base.knows(name.text):
             for term in self._decided.terms:
                 for known in term.variants:
-                    if not known.ambiguous and _same(known.text, name.text):
-                        return Writing(term.forms[known.lang], (ENZO, *known.sources))
+                    form = term.forms[known.lang]
+                    if known.text == form:
+                        found = _same(form, name.text)
+                    else:
+                        found = _glued(known.text) == _glued(name.text)
+                    if found and not known.ambiguous:
+                        return Writing(form, (ENZO, *known.sources))
         return replace(name, sources=(ENZO, *name.sources)) if name.sources else name
 
     def rank(self, title: str, name: str) -> tuple[bool, ...]:
