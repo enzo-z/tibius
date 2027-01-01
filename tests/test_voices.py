@@ -244,6 +244,29 @@ def test_voices_and_text_are_recognized_at_the_same_time(make_core, record):
     ]
 
 
+def test_each_stage_is_told_when_it_is_what_is_left_to_do(make_core, record):
+    core = make_core()
+    recording = record((2, 3, 1000))
+    stages = []
+
+    core.run(core.prepare(recording), on_stage=stages.append)
+    assert stages == [
+        "extraction",
+        "transcription",
+        "diarization",
+        "junction",
+        "assembly",
+    ]
+
+    stages.clear()
+    core.run(core.prepare(recording, participants=5), on_stage=stages.append)
+    assert stages == ["diarization", "junction", "assembly"]
+
+    stages.clear()
+    core.run(core.prepare(recording, participants=5), on_stage=stages.append)
+    assert stages == []
+
+
 def test_another_engine_for_one_leaves_the_checkpoint_of_the_other(make_core, record):
     recording = record((31, 32, 1000))
     transcriber, diarizer = ToneTranscriber("modelo-a"), ToneDiarizer("vozes-a")

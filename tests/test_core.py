@@ -52,6 +52,19 @@ def test_an_excerpt_without_speech_says_so_in_the_note(make_core, recording):
     assert "Nenhuma fala reconhecida neste trecho" in text
 
 
+def test_speech_that_was_lost_is_marked_and_silence_is_not(make_core, recording):
+    """The silence around the tones, and the excerpt without any, get no mark."""
+    core = make_core(ToneTranscriber(inaudible=(1,)))
+
+    job = core.prepare(recording, start="00:00:30", end="00:00:45")
+    core.run(job)
+
+    text = core.publish(job).read_text(encoding="utf-8")
+    assert "**00:00:37** _[inaudível até 00:00:38]_\n" in text
+    assert text.count("inaudível") == 1
+    assert "**00:00:41** fala número 2" in text
+
+
 def test_a_model_given_as_a_windows_path_keeps_the_properties_readable(
     make_core, recording
 ):
@@ -140,6 +153,7 @@ def test_audio_missing_from_the_file_does_not_shift_what_comes_after(
         ("00:00:30", "00:00:30", "depois do início"),
         ("00:00:50", "00:01:01", "00:01:00"),  # the recording ends at 00:01:00
         ("00:05:00", "00:06:00", "00:01:00"),
+        ("00:05:00", None, "começa em 00:05:00, mas .* termina em 00:01:00"),
     ],
 )
 def test_bad_timing_is_refused_before_any_processing(

@@ -2,7 +2,7 @@
 
 import hashlib
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -77,39 +77,53 @@ class Core:
         self._transcriber = transcriber
         self._diarizer = diarizer
 
+    @property
+    def work_dir(self) -> Path:
+        return self._work_dir
+
     def prepare(
         self,
         recording: Path,
-        start: str,
-        end: str,
+        start: str | None = None,
+        end: str | None = None,
         participants: int | None = None,
     ) -> Job:
         """Check the request and describe the work, without processing anything.
 
-        The same recording and excerpt always give the same job, so preparing again is
-        how an interrupted one is resumed. Another number of participants only redoes
-        the voices.
+        Without a start or an end, the excerpt goes from the beginning or to the end of
+        the recording. The same recording and excerpt always give the same job, so
+        preparing again is how an interrupted one is resumed. Another number of
+        participants only redoes the voices.
         """
         if participants is not None and participants < 1:
             raise TibiusError("O número de participantes precisa ser 1 ou mais.")
         source = Recording.locate(recording)
         excerpt = Excerpt.parse(start, end, audio.read_duration(source.path))
+        return self.job_for(source, excerpt, participants)
+
+    def job_for(
+        self, source: Recording, excerpt: Excerpt, participants: int | None = None
+    ) -> Job:
+        """The job of a recording and excerpt that were already checked."""
         identity = f"{os.path.normcase(source.path)}|{excerpt.start}|{excerpt.end}"
         suffix = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:12]
         folder = self._work_dir / f"{source.path.stem[:40]}-{suffix}"
         return Job(source, excerpt, folder, participants)
 
-    def run(self, job: Job) -> None:
-        """Do the stages that are still missing, up to the text of the note."""
+    def run(self, job: Job, on_stage: Callable[[str], None] = lambda _: None) -> None:
+        """Do the stages that are still missing, up to the text of the note.
+
+        `on_stage` is told each stage that is about to be done, not the ones reused.
+        """
         self._publisher.check_work_folder(job.folder)
         job.folder.mkdir(parents=True, exist_ok=True)
         if not job.checkpoints.load(DIARIZATION, self._diarization_origin(job)):
             with _explaining_voices():
                 self._diarizer.check()
-        self._extract(job)
-        self._recognize(job)
-        self._join(job)
-        self._assemble(job)
+        self._extract(job, on_stage)
+        self._recognize(job, on_stage)
+        self._join(job, on_stage)
+        self._assemble(job, on_stage)
 
     def publish(self, job: Job) -> Path:
         """Write the note of a finished job to the vault and return its path."""
@@ -157,20 +171,26 @@ class Core:
         own = self._diarizer.settings(job.participants)
         return {"participants": job.participants, **own}
 
-    def _extract(self, job: Job) -> None:
+    def _extract(self, job: Job, on_stage: Callable[[str], None]) -> None:
         origin = Origin(audio.ENGINE)
         done = job.checkpoints.load(EXTRACTION, origin)
         if done and done["sha256"] == digest(job.audio):
             return
+        on_stage(EXTRACTION)
+        if Recording.locate(job.recording.path) != job.recording:
+            raise TibiusError(
+                f"A gravação {job.recording.path} mudou depois de ser escolhida. "
+                "Escolha-a de novo."
+            )
         with replacing(job.audio) as partial:
             audio.extract_excerpt(job.recording.path, job.excerpt, partial)
         job.checkpoints.save(EXTRACTION, origin, {"sha256": digest(job.audio)})
 
-    def _recognize(self, job: Job) -> None:
+    def _recognize(self, job: Job, on_stage: Callable[[str], None]) -> None:
         """Transcription and diarization: neither needs the other, so they overlap."""
         origin = self._diarization_origin(job)
         if job.checkpoints.load(DIARIZATION, origin):
-            self._transcribe(job)
+            self._transcribe(job, on_stage)
             return
 
         def diarize() -> list[Turn]:
@@ -183,8 +203,13 @@ class Core:
             output = {"turns": [asdict(turn) for turn in moved]}
             job.checkpoints.save(DIARIZATION, origin, output)
 
+        def transcribe() -> None:
+            self._transcribe(job, on_stage)
+            # Only one stage is told at a time. From here on, what is left is the voices.
+            on_stage(DIARIZATION)
+
         try:
-            run_side_by_side(lambda: self._transcribe(job), diarize, keep)
+            run_side_by_side(transcribe, diarize, keep)
         except ExceptionGroup as both:
             text, voices = both.exceptions
             raise TibiusError(
@@ -192,10 +217,11 @@ class Core:
                 f"Transcrição: {text}\nVozes: {voices}"
             ) from both
 
-    def _transcribe(self, job: Job) -> None:
+    def _transcribe(self, job: Job, on_stage: Callable[[str], None]) -> None:
         origin = self._origin(after=EXTRACTION)
         if job.checkpoints.load(TRANSCRIPTION, origin):
             return
+        on_stage(TRANSCRIPTION)
         offset = job.excerpt.start
         segments = [
             Segment(heard.start + offset, heard.end + offset, heard.text)
@@ -204,10 +230,11 @@ class Core:
         output = {"segments": [asdict(segment) for segment in segments]}
         job.checkpoints.save(TRANSCRIPTION, origin, output)
 
-    def _join(self, job: Job) -> None:
+    def _join(self, job: Job, on_stage: Callable[[str], None]) -> None:
         origin = self._joint_origin(job, after=(TRANSCRIPTION, DIARIZATION))
         if job.checkpoints.load(JUNCTION, origin):
             return
+        on_stage(JUNCTION)
         # both were just checked or done
         transcription = job.checkpoints.load_outdated(TRANSCRIPTION)
         diarization = job.checkpoints.load_outdated(DIARIZATION)
@@ -218,10 +245,11 @@ class Core:
         output = {"speeches": [asdict(speech) for speech in speeches]}
         job.checkpoints.save(JUNCTION, origin, output)
 
-    def _assemble(self, job: Job) -> None:
+    def _assemble(self, job: Job, on_stage: Callable[[str], None]) -> None:
         origin = self._joint_origin(job, after=JUNCTION)
         if job.checkpoints.load(ASSEMBLY, origin):
             return
+        on_stage(ASSEMBLY)
         junction = job.checkpoints.load_outdated(JUNCTION)
         speeches = [Speech(**speech) for speech in junction["speeches"]]
         output = {

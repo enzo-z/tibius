@@ -39,10 +39,16 @@ def render_note(
     lines = []
     for voice, together in groupby(speeches, key=lambda speech: speech.voice):
         lines.append(f"**Voz {voice}**" if voice else "**Voz desconhecida**")
-        lines += [f"**{format_timestamp(s.start)}** {s.text}" for s in together]
+        lines += [f"**{format_timestamp(s.start)}** {_spoken(s)}" for s in together]
     body = "\n\n".join(lines) or "_Nenhuma fala reconhecida neste trecho._"
     return (
         f"---\n{frontmatter}\n---\n\n"
         f"# Transcrição de {recording.path.stem}\n\n"
         f"## {recording.path.name} ({start} a {end})\n\n{body}\n"
     )
+
+
+def _spoken(speech: Speech) -> str:
+    # tells how far to listen in the recording to try to recover what was said
+    lost = f"_[inaudível até {format_timestamp(speech.end)}]_"
+    return speech.text or lost

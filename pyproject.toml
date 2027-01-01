@@ -46,6 +46,7 @@ extend-exclude = ["legado/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]
 addopts = "--strict-markers"
 markers = [
     "gpu: usa os motores reais e roda só na máquina do Enzo, fora do CI",

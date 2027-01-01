@@ -24,6 +24,20 @@ _Avoid_: Backlog, arquivo
 Um grupo de sessões consecutivas que compartilham lugar ou enredo, como Berleben.
 _Avoid_: Capítulo, temporada
 
+## Processamento
+
+**Fila**:
+As transcrições pedidas, processadas uma por vez na ordem em que estão. Pode ser pausada e retomada, e continua de onde parou depois de fechar a ferramenta.
+_Avoid_: Lista de tarefas, lote
+
+**Item**:
+Uma entrada da fila: uma sessão, com uma ou mais gravações na ordem dela.
+_Avoid_: Trabalho, tarefa, job
+
+**Etapa**:
+Um passo do processamento de uma gravação, como a extração do áudio ou a transcrição. Concluída, não é refeita na retomada.
+_Avoid_: Fase, passo
+
 ## Quem fala
 
 **Participante**:
@@ -87,6 +101,10 @@ _Avoid_: Gabarito, dataset
 **Transcrição**:
 O registro fiel do que foi dito numa sessão, sem cortes nem reescrita, com os termos corrigidos.
 _Avoid_: Resumo, ata
+
+**Fala inaudível**:
+Uma fala que se ouve na gravação mas que não pôde ser transcrita. Quando dura 2 segundos ou mais, aparece marcada na transcrição, para não se confundir com silêncio.
+_Avoid_: Trecho inaudível, silêncio, lacuna
 
 **Nota de sessão**:
 A nota do Mestre sobre uma sessão, com preparação e cenas narradas. É distinta da transcrição e pertence só a ele.

@@ -39,7 +39,9 @@ def arguments(recording, vault, tmp_path, start="00:00:30", end="00:00:45"):
 def test_the_command_publishes_the_note_and_says_where(
     config, recording, vault, tmp_path, capsys, monkeypatch
 ):
-    monkeypatch.setattr(cli, "FasterWhisperTranscriber", ToneTranscriber)
+    monkeypatch.setattr(
+        cli, "build_transcriber", lambda engine, model: ToneTranscriber(model)
+    )
 
     code = main(
         [*arguments(recording, vault, tmp_path), "--modelo", "modelo-b"], config
@@ -56,7 +58,9 @@ def test_the_command_publishes_the_note_and_says_where(
 def test_the_number_of_participants_can_be_told(
     config, recording, vault, tmp_path, monkeypatch, diarizer
 ):
-    monkeypatch.setattr(cli, "FasterWhisperTranscriber", ToneTranscriber)
+    monkeypatch.setattr(
+        cli, "build_transcriber", lambda engine, model: ToneTranscriber()
+    )
 
     code = main(
         [*arguments(recording, vault, tmp_path), "--participantes", "6"], config
@@ -71,14 +75,28 @@ def test_an_interruption_explains_how_to_continue(
 ):
     monkeypatch.setattr(
         cli,
-        "FasterWhisperTranscriber",
-        lambda model: ToneTranscriber(model, failure=KeyboardInterrupt()),
+        "build_transcriber",
+        lambda engine, model: ToneTranscriber(failure=KeyboardInterrupt()),
     )
 
     code = main(arguments(recording, vault, tmp_path), config)
 
     assert code == 130
     assert "continuar de onde parou" in capsys.readouterr().err
+
+
+def test_a_missing_engine_is_explained_without_losing_the_command(
+    config, recording, vault, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setenv("TIBIUS_WHISPER_CPP", str(tmp_path / "motor"))
+
+    code = main(arguments(recording, vault, tmp_path), config)
+
+    assert code == 1
+    message = capsys.readouterr().err
+    assert str(tmp_path / "motor" / "whisper-cli.exe") in message
+    assert "TIBIUS_WHISPER_CPP" in message
+    assert not list(vault.rglob("*-Transcricao.md"))
 
 
 def test_a_work_folder_that_cannot_be_created_ends_with_a_message(
