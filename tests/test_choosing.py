@@ -2,6 +2,7 @@
 
 import subprocess
 import threading
+import wave
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,17 @@ def test_a_name_windows_accepts_but_nothing_else_does_is_explained(recording):
     [one] = choose(strange).recordings
 
     assert "Renomeie o arquivo" in one.error
+
+
+def test_a_recording_that_lasts_nothing_is_refused_when_chosen(tmp_path):
+    empty = tmp_path / "Session-37.wav"
+    with wave.open(str(empty), "wb") as wav:
+        wav.setparams((1, 2, 8000, 0, "NONE", ""))
+
+    [one] = choose(empty).recordings
+
+    assert one.duration is None
+    assert "não tem som" in one.error
 
 
 def test_a_disk_that_fails_says_what_to_check(recording, monkeypatch):

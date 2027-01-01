@@ -42,7 +42,12 @@ def read_duration(source: Path) -> float:
         end = max(end or 0.0, last or 0.0)
     end = end or 0.0
     # the last instants may lack sound; there, trust what a player shows
-    return declared if 0 <= declared - end < _END_TOLERANCE else end
+    duration = declared if 0 <= declared - end < _END_TOLERANCE else end
+    if duration <= 0:
+        raise TibiusError(
+            f"A gravação não tem som nenhum: {source}. Escolha outro arquivo."
+        )
+    return duration
 
 
 def extract_excerpt(source: Path, excerpt: Excerpt, target: Path) -> None:
