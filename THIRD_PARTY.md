@@ -12,7 +12,7 @@
 
 ### Autorização do bzhstack
 
-O repositório bzhstack não tinha arquivo de licença no commit b66672c. O autor, Brian, autorizou a instalação por mensagem ao Enzo em 2026-12-30, dizendo que o código é aberto e que esqueceu de anexar a licença. A autorização cobre o uso neste projeto. Antes de tornar este repositório público ou repassar essas duas skills a terceiros, confirme com ele ou espere a licença entrar no repositório dele. Guarde a mensagem.
+O repositório bzhstack não tinha arquivo de licença no commit b66672c. O autor, Brian, autorizou a instalação por mensagem ao Enzo em 2026-12-30, dizendo que o código é aberto e que esqueceu de anexar a licença. Em 2027-01-01, com base nessa mensagem, o Enzo decidiu manter as duas skills no repositório ao torná-lo público. A licença MIT deste projeto não as cobre: os direitos são do Brian, e quem quiser reutilizá-las deve consultar o repositório dele. Quando a licença entrar lá, copie-a para `licencas/` e atualize a tabela. Guarde a mensagem.
 
 ## Ideias adaptadas, com texto próprio
 

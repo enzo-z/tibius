@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Hook Stop: uma execução da fábrica só termina limpa.
+"""Hook Stop: lembra a fábrica de terminar limpa, uma vez por parada.
 
-Só age quando o marcador .fabrica/em-execucao existe, então conversas normais não são afetadas.
+Só age quando o marcador .fabrica/em-execucao existe, e só na sessão cujo id está escrito nele.
+Um marcador vazio, ou uma entrada sem id, não diz de quem é a execução: nesse caso barra todas.
 Barra o encerramento (saída 2) enquanto houver trabalho não commitado ou o marcador não for removido.
-O próprio Claude Code encerra o turno após oito bloqueios seguidos sem chamada de ferramenta.
+Depois do lembrete, a parada seguinte passa (stop_hook_active), para não prender a fábrica que só
+espera um subagente. O custo: ela pode parar de verdade depois de um só lembrete.
 """
 
 import json
@@ -14,12 +16,24 @@ import sys
 
 def main() -> int:
     try:
-        json.load(sys.stdin)
+        dados = json.load(sys.stdin)
     except ValueError:
-        pass
+        dados = None
+    if not isinstance(dados, dict):
+        dados = {}
+    if dados.get("stop_hook_active") is True:
+        return 0
+    sessao = dados.get("session_id")
     base = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     marcador = os.path.join(base, ".fabrica", "em-execucao")
     if not os.path.exists(marcador):
+        return 0
+    try:
+        with open(marcador, encoding="utf-8") as f:
+            dona = f.read().strip()
+    except (OSError, ValueError):
+        dona = ""
+    if dona and sessao and sessao != dona:
         return 0
     try:
         sujo = subprocess.run(
