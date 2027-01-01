@@ -79,6 +79,16 @@ Quando o diff toca algo de que outras partes dependem, use também a skill `blas
 - Risco confirmado entra no laço do passo 6 como achado. Fato não provado vai para **Pendências**.
 - Cole no PR o fato, o nível de prova e a saída do script.
 
+Quando o diff muda código de produção, despache também um revisor **adversário**, em paralelo com os outros: um subagente novo, modelo `opus`, esforço médio. PR só de documentação ou só de testes não precisa dele.
+
+- O trabalho dele é achar por que o PR não deve ser integrado, rodando o código real. O despacho traz o caminho da worktree, o comando do diff, uma frase sobre o que a ferramenta faz e os tipos de falha a procurar.
+- Ele não recebe o relatório do implementador, as Decisões nem o corpo do PR, e o despacho diz para não lê-los: a versão do autor contamina a busca.
+- Ele não altera a worktree, não escreve em issue ou PR, não lê segredos, não toca no vault real, usa só áudio sintético e escreve os scripts na pasta de rascunho da sessão.
+- Ele devolve os achados por gravidade, cada um com `arquivo:linha`, a sequência que leva à falha e a prova, e uma lista curta do que atacou e resistiu.
+- Achado reproduzido, ou que você confirmou no código, entra no laço do passo 6. Suspeita sem prova vai para **Pendências**.
+- Ele roda uma vez por ticket. As rodadas do passo 6 não o chamam de novo.
+- Registre no PR uma linha: `Adversário: <n> achados confirmados, <m> que só ele trouxe.` Depois de cinco tickets com essa linha, some os números no relato final e recomende ao Enzo manter, restringir ou tirar o adversário.
+
 ### 6. Corrigir, com teto
 
 O laço abre quando a revisão aponta requisito faltando ou defeito que você confirmou no código. No máximo cinco rodadas por ticket:
