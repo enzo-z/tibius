@@ -61,8 +61,12 @@ Um personagem que não pertence a nenhum jogador.
 _Avoid_: Figurante
 
 **Voz**:
-Um agrupamento de falas que soam como a mesma pessoa, ainda sem nome.
+Um agrupamento de falas que soam como a mesma pessoa, ainda sem nome. Leva um número, como em "Voz 1", que só vale dentro do trecho transcrito: a Voz 1 de outro trecho, mesmo da mesma gravação, pode ser outra pessoa.
 _Avoid_: Speaker, Falante 1
+
+**Voz desconhecida**:
+A marca de uma fala cuja voz não pôde ser identificada. Duas falas assim não são necessariamente da mesma pessoa.
+_Avoid_: Voz 0, falante não identificado
 
 **Falante**:
 O participante a quem uma fala é atribuída. É sempre a pessoa; o personagem que ela interpreta aparece entre parênteses, como em "Mestre (Pumat Sol)".

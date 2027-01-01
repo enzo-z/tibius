@@ -23,7 +23,7 @@ from tibius.worker import Worker, unexpected
 
 _logger = logging.getLogger(__name__)
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 1 did not keep the number of participants
 
 WAITING = "waiting"
 RUNNING = "running"
@@ -104,6 +104,7 @@ class Queue:
             raise TibiusError("Escolha ao menos uma gravação.")
         item = Item(uuid.uuid4().hex, tuple(jobs))
         with self._changing():
+            _refuse_conflicts([job for i in (*self._items, item) for job in i.jobs])
             self._commit((*self._items, item), self._paused)
         return item
 
@@ -358,7 +359,7 @@ class Queue:
                 raise ValueError(content["format_version"])
             items = tuple(self._from_json(item) for item in content["items"])
             return items, _typed(content["paused"], bool)
-        except (KeyError, TypeError, ValueError) as error:
+        except (KeyError, TypeError, ValueError, TibiusError) as error:
             raise TibiusError(
                 f"Não foi possível ler a fila em {self._path}: o arquivo está danificado "
                 "ou é de outra versão da ferramenta. Ele não foi alterado. Para começar "
@@ -367,18 +368,7 @@ class Queue:
             ) from error
 
     def _from_json(self, data: dict[str, Any]) -> Item:
-        jobs = tuple(
-            self._core.job_for(
-                Recording(
-                    **part["recording"] | {"path": Path(part["recording"]["path"])}
-                ),
-                Excerpt(
-                    _typed(part["excerpt"]["start"], int),
-                    _typed(part["excerpt"]["end"], int),
-                ),
-            )
-            for part in data["recordings"]
-        )
+        jobs = tuple(self._job_from_json(part) for part in data["recordings"])
         state, current = data["state"], _typed(data["current"], int, NoneType)
         if state not in _STATES:
             raise ValueError(state)
@@ -392,6 +382,31 @@ class Queue:
             current,
             None if state == RUNNING else _typed(data["error"], str, NoneType),
         )
+
+    def _job_from_json(self, data: dict[str, Any]) -> Job:
+        return self._core.job_for(
+            Recording(**data["recording"] | {"path": Path(data["recording"]["path"])}),
+            Excerpt(
+                _typed(data["excerpt"]["start"], int),
+                _typed(data["excerpt"]["end"], int),
+            ),
+            _typed(data["participants"], int, NoneType),
+        )
+
+
+def _refuse_conflicts(jobs: Sequence[Job]) -> None:
+    """The same excerpt has one folder, whose voices are of one number of participants.
+
+    With two, each would undo what the other did, and only the last could be published.
+    """
+    told: dict[Path, int | None] = {}
+    for job in jobs:
+        if told.setdefault(job.folder, job.participants) != job.participants:
+            raise TibiusError(
+                f"Este trecho de {job.recording.path.name} já está na fila com outro "
+                "número de participantes. Para trocar o número, cancele o item que está "
+                "na fila e adicione o trecho de novo; a transcrição será aproveitada."
+            )
 
 
 def _typed(value: Any, *types: type) -> Any:
@@ -411,6 +426,7 @@ def _to_json(item: Item) -> dict[str, Any]:
             {
                 "recording": asdict(job.recording) | {"path": str(job.recording.path)},
                 "excerpt": asdict(job.excerpt),
+                "participants": job.participants,
             }
             for job in item.jobs
         ],

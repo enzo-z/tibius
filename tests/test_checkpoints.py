@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from support import ToneTranscriber
+from support import ToneDiarizer, ToneTranscriber
 
 EXCERPT = {"start": "00:00:30", "end": "00:00:45"}
 
@@ -41,6 +41,8 @@ def test_every_stage_records_what_produced_it(make_core, recording):
     assert engines == {
         "extraction": ("pyav", None),
         "transcription": ("motor-de-teste", "modelo-a"),
+        "diarization": ("diarizador-de-teste", "vozes-a"),
+        "junction": ("motor-de-teste", "modelo-a"),
         "assembly": ("motor-de-teste", "modelo-a"),
         "publication": ("motor-de-teste", "modelo-a"),
     }
@@ -56,19 +58,26 @@ def test_every_stage_records_what_produced_it(make_core, recording):
     assert first["text"] == "fala número 1"
     assert first["start"] == pytest.approx(37.1, abs=0.05)
     assert first["end"] == pytest.approx(38.0, abs=0.05)
+    turn = checkpoints["diarization"]["output"]["turns"][0]
+    assert turn["voice"] == "SPEAKER_00"
+    assert turn["start"] == pytest.approx(37.1, abs=0.05)
+    assert turn["end"] == pytest.approx(38.0, abs=0.05)
+    speech = checkpoints["junction"]["output"]["speeches"][0]
+    assert speech == first | {"voice": 1}
 
 
 def test_running_again_repeats_nothing(make_core, recording):
-    transcriber = ToneTranscriber()
-    core = make_core(transcriber)
+    transcriber, diarizer = ToneTranscriber(), ToneDiarizer()
+    core = make_core(transcriber, diarizer)
     job = core.prepare(recording, **EXCERPT)
     core.run(job)
     before = {path: path.stat().st_mtime_ns for path in job.folder.iterdir()}
 
-    again = make_core(transcriber)
+    again = make_core(transcriber, diarizer)
     again.run(again.prepare(recording, **EXCERPT))
 
     assert transcriber.calls == 1
+    assert len(diarizer.participants) == 1
     assert {path: path.stat().st_mtime_ns for path in job.folder.iterdir()} == before
 
 
@@ -101,28 +110,27 @@ def test_interrupted_transcription_resumes_from_the_extracted_audio(
 
 
 @pytest.mark.parametrize(
-    ("write", "transcriptions"),
+    ("written", "transcriptions"),
     [
-        pytest.param(1, 1, id="extracted audio"),
-        pytest.param(2, 1, id="extraction checkpoint"),
-        pytest.param(3, 2, id="transcription checkpoint"),
-        pytest.param(4, 1, id="assembly checkpoint"),
-        pytest.param(5, 1, id="note in the vault"),
-        pytest.param(6, 1, id="publication checkpoint"),
+        ("audio.wav", 1),
+        ("extraction.json", 1),
+        ("transcription.json", 2),
+        ("diarization.json", 1),
+        ("junction.json", 1),
+        ("assembly.json", 1),
+        ("Session-37_p1_00h00m30s-00h00m45s-Transcricao.md", 1),
+        ("publication.json", 1),
     ],
 )
 def test_a_write_cut_short_does_not_count_as_done(
-    make_core, recording, vault, monkeypatch, write, transcriptions
+    make_core, recording, vault, monkeypatch, written, transcriptions
 ):
     """Files take their final name last, so dying just before that is an interruption."""
     transcriber = ToneTranscriber()
     real_replace = os.replace
-    writes = 0
 
     def die_at_chosen_write(source, target):
-        nonlocal writes
-        writes += 1
-        if writes == write:
+        if Path(target).name == written:
             raise KeyboardInterrupt
         real_replace(source, target)
 
@@ -138,7 +146,14 @@ def test_a_write_cut_short_does_not_count_as_done(
 
 @pytest.mark.parametrize(
     "damaged",
-    ["audio.wav", "extraction.json", "transcription.json", "assembly.json"],
+    [
+        "audio.wav",
+        "extraction.json",
+        "transcription.json",
+        "diarization.json",
+        "junction.json",
+        "assembly.json",
+    ],
 )
 def test_a_truncated_file_is_produced_again(make_core, recording, damaged):
     core = make_core()

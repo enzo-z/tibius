@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from support import ToneTranscriber
+from support import ToneDiarizer, ToneTranscriber
 
 from tibius.core import Core
 from tibius.errors import TibiusError
@@ -86,7 +86,9 @@ def test_the_work_folder_may_not_be_in_the_real_vault(
     publisher = Publisher(vault, forbidden_vault=real_vault)
 
     with pytest.raises(TibiusError, match="pasta de trabalho"):
-        Core(disguise(real_vault) / folder, publisher, ToneTranscriber())
+        Core(
+            disguise(real_vault) / folder, publisher, ToneTranscriber(), ToneDiarizer()
+        )
 
     assert files_in(real_vault) == before
     assert sorted(real_vault.rglob("*")) == folders

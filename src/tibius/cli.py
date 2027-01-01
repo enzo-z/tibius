@@ -10,6 +10,7 @@ from tibius.engines import Transcriber
 from tibius.errors import TibiusError
 from tibius.faster_whisper_engine import FasterWhisperTranscriber
 from tibius.publisher import Publisher, read_forbidden_vault
+from tibius.pyannote_engine import PyannoteDiarizer
 from tibius.whisper_cpp_engine import WhisperCppTranscriber
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -28,8 +29,11 @@ def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
             work_dir=options.trabalho,
             publisher=Publisher(options.vault, read_forbidden_vault(config)),
             transcriber=build_transcriber(options.motor, options.modelo),
+            diarizer=PyannoteDiarizer(),
         )
-        job = core.prepare(options.gravacao, options.inicio, options.fim)
+        job = core.prepare(
+            options.gravacao, options.inicio, options.fim, options.participantes
+        )
         print("Transcrevendo o trecho. Isso pode demorar.", flush=True)
         core.run(job)
         print(f"Nota publicada em {core.publish(job)}")
@@ -93,5 +97,10 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
         type=Path,
         default=PROJECT / "trabalho" / "transcricoes",
         help="pasta dos checkpoints",
+    )
+    parser.add_argument(
+        "--participantes",
+        type=int,
+        help="quantas pessoas estavam na sessão, para orientar a separação das vozes",
     )
     return parser.parse_args(argv)

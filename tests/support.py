@@ -8,12 +8,13 @@ import time
 import wave
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import av
 import numpy as np
 
 from tibius import processes
-from tibius.engines import Segment
+from tibius.engines import Segment, Turn
 
 RATE = 44100
 
@@ -22,18 +23,21 @@ def make_recording(
     path: Path,
     *,
     seconds: int,
-    beeps: list[tuple[float, float]],
+    beeps: list[tuple[float, ...]],
     codec: str,
     video: bool = False,
     options: dict[str, str] | None = None,
     codec_options: dict[str, str] | None = None,
 ) -> Path:
-    """Write a stereo recording that is silent except for a tone in each interval."""
+    """Write a stereo recording that is silent except for a tone in each interval.
+
+    A third number in the interval is the pitch of the tone, which is 1000 Hz without it.
+    """
     time = np.arange(seconds * RATE) / RATE
-    loud = np.zeros(time.size, dtype=bool)
-    for start, end in beeps:
-        loud |= (time >= start) & (time < end)
-    mono = np.where(loud, 0.5 * np.sin(2 * np.pi * 1000 * time), 0)
+    mono = np.zeros(time.size)
+    for start, end, *pitch in beeps:
+        loud = (time >= start) & (time < end)
+        mono[loud] = 0.5 * np.sin(2 * np.pi * (pitch or [1000])[0] * time[loud])
     stereo = np.repeat((mono * 32767).astype(np.int16), 2)
 
     with av.open(str(path), "w", options=options or {}) as container:
@@ -167,6 +171,68 @@ class ToneTranscriber:
             )
             for position, (start, end) in enumerate(edges.reshape(-1, 2), start=1)
         ]
+
+
+class ToneDiarizer:
+    """Stands in for the diarization engine: tones of the same pitch are the same voice.
+
+    Like the real one, it names the voices in an order that is not the one in which they
+    speak, and gives no turn where it recognizes no voice: the pitches in `unknown`.
+    """
+
+    name = "diarizador-de-teste"
+
+    def __init__(
+        self,
+        model: str = "vozes-a",
+        failure: BaseException | None = None,
+        unknown: tuple[int, ...] = (),
+        unavailable: BaseException | None = None,
+        max_voices: int = 9,
+        hold: Path | None = None,
+    ):
+        self.model = model
+        self.failure = failure
+        self.unavailable = unavailable
+        self.max_voices = max_voices
+        self.unknown = unknown
+        self.hold = hold  # while this file exists, the engine does not finish
+        self.participants: list[int | None] = []  # what each call was told
+
+    def settings(self, participants: int | None) -> dict[str, Any]:
+        return {"max_voices": self.max_voices}
+
+    def check(self) -> None:
+        if self.unavailable:
+            raise self.unavailable
+
+    def diarize(self, audio: Path, participants: int | None) -> list[Turn]:
+        self.participants.append(participants)
+        while self.hold and self.hold.exists():
+            time.sleep(0.01)
+        if self.failure:
+            raise self.failure
+        tones = [
+            (tone.start, tone.end, _pitch(audio, tone.start, tone.end))
+            for tone in ToneTranscriber().transcribe(audio)
+        ]
+        pitches = sorted({pitch for _, _, pitch in tones})
+        return [
+            Turn(start, end, f"SPEAKER_{pitches.index(pitch):02}")
+            for start, end, pitch in tones
+            if pitch not in self.unknown
+        ]
+
+
+def _pitch(audio: Path, start: float, end: float) -> int:
+    """The pitch of the tone in the interval, to the nearest 100 Hz."""
+    with wave.open(str(audio), "rb") as wav:
+        rate = wav.getframerate()
+        wav.setpos(round(start * rate))
+        frames = wav.readframes(round((end - start) * rate))
+    samples = np.frombuffer(frames, dtype=np.int16)
+    strongest = np.abs(np.fft.rfft(samples)).argmax()
+    return round(strongest * rate / samples.size / 100) * 100
 
 
 class ObservedTranscriber(ToneTranscriber):

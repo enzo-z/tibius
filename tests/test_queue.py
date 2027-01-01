@@ -15,6 +15,7 @@ import pytest
 from support import (
     DyingTranscriber,
     ObservedTranscriber,
+    ToneDiarizer,
     ToneTranscriber,
     WindowsDouble,
     is_running,
@@ -32,8 +33,8 @@ def open_queue(make_core):
     """Open the queue as the tool does when it starts, and close it with the test."""
     opened = []
 
-    def build(transcriber=None):
-        core = make_core(transcriber)
+    def build(transcriber=None, diarizer=None):
+        core = make_core(transcriber, diarizer)
         queue = Queue(core)
         opened.append(queue)
         return core, queue
@@ -62,8 +63,8 @@ def log_of(engine) -> list[str]:
     return engine.log.read_text(encoding="utf-8").splitlines()
 
 
-def excerpt_of(core, recording):
-    return core.prepare(recording, start="00:00:30", end="00:00:45")
+def excerpt_of(core, recording, participants=None):
+    return core.prepare(recording, "00:00:30", "00:00:45", participants)
 
 
 def states(queue) -> list[str]:
@@ -394,12 +395,13 @@ def test_reopening_shows_the_new_order_and_where_each_item_stopped(
 TOOL = """
 import sys, time
 from pathlib import Path
-from support import ObservedTranscriber
+from support import ObservedTranscriber, ToneDiarizer
 from tibius.core import Core
 from tibius.job_queue import Queue
 from tibius.publisher import Publisher
 work, vault, real_vault, log, hold, *recordings = map(Path, sys.argv[1:])
-core = Core(work, Publisher(vault, real_vault), ObservedTranscriber(log, hold))
+engines = ObservedTranscriber(log, hold), ToneDiarizer()
+core = Core(work, Publisher(vault, real_vault), *engines)
 queue = Queue(core)
 for recording in recordings:
     queue.add([core.prepare(recording, "00:00:30", "00:00:45")])
@@ -461,7 +463,7 @@ def test_a_queue_write_cut_short_keeps_the_last_whole_queue(
     assert reopened.paused
 
 
-def broken_queue(**changes) -> str:
+def broken_queue(version=2, part=None, **changes) -> str:
     """A queue with one item, which would be accepted without the changes."""
     recording = {"path": "C:\\Sessão 1.mp4", "size": 1, "modified_ns": 1}
     item = {
@@ -470,10 +472,17 @@ def broken_queue(**changes) -> str:
         "stage": None,
         "current": None,
         "error": None,
-        "recordings": [{"recording": recording, "excerpt": {"start": 0, "end": 9}}],
+        "recordings": [
+            {
+                "recording": recording,
+                "excerpt": {"start": 0, "end": 9},
+                "participants": None,
+            }
+            | (part or {})
+        ],
     }
     items = [item | changes]
-    return json.dumps({"format_version": 1, "paused": True, "items": items})
+    return json.dumps({"format_version": version, "paused": True, "items": items})
 
 
 def test_a_queue_file_with_nothing_wrong_is_accepted(open_queue, tmp_path):
@@ -490,23 +499,19 @@ def test_a_queue_file_with_nothing_wrong_is_accepted(open_queue, tmp_path):
     "content",
     [
         "",
-        '{"format_version": 1, "it',
+        '{"format_version": 2, "it',
         "[]",
         '{"format_version": 99}',
-        '{"format_version": 1, "paused": "não", "items": []}',
+        broken_queue(version=1),  # did not keep the number of participants
+        '{"format_version": 2, "paused": "não", "items": []}',
         broken_queue(state="xyz"),
         broken_queue(recordings=[]),
         broken_queue(id=None),
         broken_queue(error=5),
         broken_queue(stage="transcription", current=1),  # there is no second recording
-        broken_queue(
-            recordings=[
-                {
-                    "recording": {"path": "a.mp4", "size": 1, "modified_ns": 1},
-                    "excerpt": {"start": "0", "end": "9"},
-                }
-            ]
-        ),
+        broken_queue(part={"excerpt": {"start": "0", "end": "9"}}),
+        broken_queue(part={"participants": "6"}),
+        broken_queue(part={"participants": 0}),
     ],
 )
 def test_a_queue_that_cannot_be_read_is_refused_and_left_alone(
@@ -528,11 +533,11 @@ def test_the_queue_file_has_what_is_needed_to_go_on(open_queue, make_session, tm
     core, queue = open_queue()
     queue.pause()
     recording = make_session("Sessão 1")
-    item = queue.add([excerpt_of(core, recording)])
+    item = queue.add([excerpt_of(core, recording, participants=5)])
 
     file = tmp_path / "trabalho" / "queue.json"
     assert json.loads(file.read_text(encoding="utf-8")) == {
-        "format_version": 1,
+        "format_version": 2,
         "paused": True,
         "items": [
             {
@@ -549,11 +554,91 @@ def test_the_queue_file_has_what_is_needed_to_go_on(open_queue, make_session, tm
                             "modified_ns": recording.stat().st_mtime_ns,
                         },
                         "excerpt": {"start": 30, "end": 45},
+                        "participants": 5,
                     }
                 ],
             }
         ],
     }
+
+
+def test_the_number_of_participants_survives_closing_the_queue(
+    open_queue, make_session
+):
+    core, queue = open_queue()
+    queue.pause()
+    parts = [(make_session("Sessão 1"), 5), (make_session("Sessão 2"), None)]
+    queue.add([excerpt_of(core, *part) for part in parts])
+    queue.close()
+
+    _, reopened = open_queue()
+    reopened.resume()
+    wait_until(lambda: states(reopened) == [DONE])
+
+    told = [
+        json.loads((job.folder / "diarization.json").read_text(encoding="utf-8"))
+        for job in reopened.items[0].jobs
+    ]
+    assert [voices["settings"]["participants"] for voices in told] == [5, None]
+
+
+def test_a_finished_item_can_still_be_published_after_reopening(
+    open_queue, make_session
+):
+    core, queue = open_queue()
+    queue.add([excerpt_of(core, make_session("Sessão 1"), participants=5)])
+    wait_until(lambda: states(queue) == [DONE])
+    queue.close()
+
+    core, reopened = open_queue()
+
+    assert states(reopened) == [DONE]
+    [job] = reopened.items[0].jobs
+    assert "**Voz 1**" in core.publish(job).read_text(encoding="utf-8")
+
+
+def test_the_same_excerpt_is_not_queued_with_another_number_of_participants(
+    open_queue, engine, make_session
+):
+    """Both would write in the same folder, and only the last could be published."""
+    core, queue = open_queue(engine)
+    recording = make_session("Sessão 1")
+    with pytest.raises(TibiusError, match="outro número de participantes"):
+        queue.add([excerpt_of(core, recording, 4), excerpt_of(core, recording, 5)])
+    wrong = queue.add([excerpt_of(core, recording, participants=4)])
+    wait_until(lambda: states(queue) == [DONE])
+
+    with pytest.raises(TibiusError, match="Sessão 1.mp4.*cancele"):
+        queue.add([excerpt_of(core, recording, participants=5)])
+    assert queue.items[0].id == wrong.id
+    core.publish(wrong.jobs[0])
+
+    queue.cancel(wrong.id)
+    right = queue.add([excerpt_of(core, recording, participants=5)])
+    wait_until(lambda: states(queue) == [DONE])
+    core.publish(right.jobs[0])
+    assert log_of(engine) == ["início Sessão 1", "fim Sessão 1"]  # the text was reused
+
+
+def test_pausing_while_only_the_voices_are_missing_keeps_the_transcription(
+    open_queue, engine, make_session, tmp_path
+):
+    hold = tmp_path / "segurar vozes"
+    hold.touch()
+    core, queue = open_queue(engine, ToneDiarizer(hold=hold))
+    queue.add([excerpt_of(core, make_session("Sessão 1"), participants=5)])
+    wait_until(lambda: queue.items[0].stage == "diarization")
+
+    queue.pause()
+    [item] = queue.items
+    assert (item.state, item.stage) == (WAITING, "diarization")
+    hold.unlink()
+    queue.resume()
+    wait_until(lambda: states(queue) == [DONE])
+
+    assert log_of(engine) == ["início Sessão 1", "fim Sessão 1"]
+    [job] = queue.items[0].jobs
+    assert "**Voz 1**" in core.publish(job).read_text(encoding="utf-8")
 
 
 def test_only_one_tool_at_a_time_uses_the_queue(open_queue):
@@ -847,6 +932,20 @@ def test_a_failure_before_any_stage_points_to_the_recording_that_failed(
 
     [item] = queue.items
     assert (item.stage, item.current) == (None, 1)
+
+
+def test_an_unexpected_failure_in_the_voices_also_leaves_its_details(
+    open_queue, make_session
+):
+    core, queue = open_queue(diarizer=ToneDiarizer(failure=RuntimeError("boom")))
+
+    queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    wait_until(lambda: states(queue) == [FAILED])
+
+    assert "A separação das vozes falhou" in queue.items[0].error
+    text = (core.work_dir / "worker.log").read_text(encoding="utf-8")
+    assert "RuntimeError: boom" in text
+    assert "in diarize" in text
 
 
 def test_an_unexpected_failure_leaves_its_details_in_a_file(open_queue, make_session):
