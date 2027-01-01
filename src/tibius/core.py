@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -44,26 +45,40 @@ class Core:
         self._publisher = publisher
         self._transcriber = transcriber
 
-    def prepare(self, recording: Path, start: str, end: str) -> Job:
+    @property
+    def work_dir(self) -> Path:
+        return self._work_dir
+
+    def prepare(
+        self, recording: Path, start: str | None = None, end: str | None = None
+    ) -> Job:
         """Check the request and describe the work, without processing anything.
 
-        The same recording and excerpt always give the same job, so preparing again is
+        Without a start or an end, the excerpt goes from the beginning or to the end of
+        the recording. The same recording and excerpt always give the same job, so preparing again is
         how an interrupted one is resumed.
         """
         source = Recording.locate(recording)
         excerpt = Excerpt.parse(start, end, audio.read_duration(source.path))
+        return self.job_for(source, excerpt)
+
+    def job_for(self, source: Recording, excerpt: Excerpt) -> Job:
+        """The job of a recording and excerpt that were already checked."""
         identity = f"{os.path.normcase(source.path)}|{excerpt.start}|{excerpt.end}"
         suffix = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:12]
         folder = self._work_dir / f"{source.path.stem[:40]}-{suffix}"
         return Job(source, excerpt, folder)
 
-    def run(self, job: Job) -> None:
-        """Do the stages that are still missing, up to the text of the note."""
+    def run(self, job: Job, on_stage: Callable[[str], None] = lambda _: None) -> None:
+        """Do the stages that are still missing, up to the text of the note.
+
+        `on_stage` is told each stage that is about to be done, not the ones reused.
+        """
         self._publisher.check_work_folder(job.folder)
         job.folder.mkdir(parents=True, exist_ok=True)
-        self._extract(job)
-        self._transcribe(job)
-        self._assemble(job)
+        self._extract(job, on_stage)
+        self._transcribe(job, on_stage)
+        self._assemble(job, on_stage)
 
     def publish(self, job: Job) -> Path:
         """Write the note of a finished job to the vault and return its path."""
@@ -85,19 +100,26 @@ class Core:
     def _origin(self, after: str) -> Origin:
         return Origin(self._transcriber.name, self._transcriber.model, after)
 
-    def _extract(self, job: Job) -> None:
+    def _extract(self, job: Job, on_stage: Callable[[str], None]) -> None:
         origin = Origin(audio.ENGINE)
         done = job.checkpoints.load(EXTRACTION, origin)
         if done and done["sha256"] == digest(job.audio):
             return
+        on_stage(EXTRACTION)
+        if Recording.locate(job.recording.path) != job.recording:
+            raise TibiusError(
+                f"A gravação {job.recording.path} mudou depois de ser escolhida. "
+                "Escolha-a de novo."
+            )
         with replacing(job.audio) as partial:
             audio.extract_excerpt(job.recording.path, job.excerpt, partial)
         job.checkpoints.save(EXTRACTION, origin, {"sha256": digest(job.audio)})
 
-    def _transcribe(self, job: Job) -> None:
+    def _transcribe(self, job: Job, on_stage: Callable[[str], None]) -> None:
         origin = self._origin(after=EXTRACTION)
         if job.checkpoints.load(TRANSCRIPTION, origin):
             return
+        on_stage(TRANSCRIPTION)
         offset = job.excerpt.start
         segments = [
             Segment(heard.start + offset, heard.end + offset, heard.text)
@@ -106,10 +128,11 @@ class Core:
         output = {"segments": [asdict(segment) for segment in segments]}
         job.checkpoints.save(TRANSCRIPTION, origin, output)
 
-    def _assemble(self, job: Job) -> None:
+    def _assemble(self, job: Job, on_stage: Callable[[str], None]) -> None:
         origin = self._origin(after=TRANSCRIPTION)
         if job.checkpoints.load(ASSEMBLY, origin):
             return
+        on_stage(ASSEMBLY)
         transcription = job.checkpoints.load(
             TRANSCRIPTION, self._origin(after=EXTRACTION)
         )

@@ -1,11 +1,18 @@
 """Synthetic recordings and the engine double shared by the tests."""
 
+import ctypes
+import os
+import subprocess
+import sys
+import time
 import wave
+from collections.abc import Callable
 from pathlib import Path
 
 import av
 import numpy as np
 
+from tibius import processes
 from tibius.engines import Segment
 
 RATE = 44100
@@ -160,3 +167,103 @@ class ToneTranscriber:
             )
             for position, (start, end) in enumerate(edges.reshape(-1, 2), start=1)
         ]
+
+
+class ObservedTranscriber(ToneTranscriber):
+    """A tone engine that leaves on disk what it did, since it runs in another process.
+
+    `log` gets a line when each transcription starts and ends. While the file `hold`
+    exists, the engine does not finish: it launches a program of its own, as whisper.cpp
+    does, and writes in the log the process of the engine and that of the program.
+    """
+
+    def __init__(self, log: Path, hold: Path, failure: BaseException | None = None):
+        super().__init__(failure=failure)
+        self.log = log
+        self.hold = hold
+
+    def transcribe(self, audio: Path) -> list[Segment]:
+        name = audio.parent.name.rsplit("-", 1)[0]
+        self._write(f"início {name}")
+        print("carregando o modelo", flush=True)  # as native libraries do
+        if self.hold.exists():
+            program = subprocess.Popen(
+                [sys.executable, "-c", _ENDLESS_PROGRAM],
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+            self._write(f"processos {os.getpid()} {program.stdout.readline().strip()}")
+        while self.hold.exists():
+            time.sleep(0.01)
+        segments = super().transcribe(audio)
+        self._write(f"fim {name}")
+        return segments
+
+    def _write(self, line: str) -> None:
+        with open(self.log, "a", encoding="utf-8") as log:
+            log.write(line + "\n")
+
+
+_ENDLESS_PROGRAM = """
+import os, time
+model = b"x" * (500 << 20)  # as large as a model, which takes a while to be let go
+print(os.getpid(), flush=True)
+time.sleep(600)
+"""
+
+
+class DyingTranscriber(ToneTranscriber):
+    """An engine whose native code brings its whole process down."""
+
+    def transcribe(self, audio: Path) -> list[Segment]:
+        os._exit(3)
+
+
+class WindowsDouble:
+    """The real kernel32, which remembers the groups that are open.
+
+    While `stuck`, no process seems to end, as when a driver holds one.
+    """
+
+    def __init__(self):
+        self._real = processes._kernel32
+        self.open_groups = set()
+        self.stuck = False
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def CreateJobObjectW(self, *arguments):
+        group = self._real.CreateJobObjectW(*arguments)
+        self.open_groups.add(group)
+        return group
+
+    def CloseHandle(self, handle):
+        self.open_groups.discard(handle.value)
+        return self._real.CloseHandle(handle)
+
+    def WaitForSingleObject(self, *arguments):
+        timed_out = 0x102
+        return timed_out if self.stuck else self._real.WaitForSingleObject(*arguments)
+
+
+def wait_until(happened: Callable[[], object], seconds: float = 30) -> None:
+    """The time limit only matters when something is broken."""
+    limit = time.monotonic() + seconds
+    while not happened():
+        assert time.monotonic() < limit, "o esperado não aconteceu a tempo"
+        time.sleep(0.01)
+
+
+def is_running(process_id: int) -> bool:
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    synchronize = 0x00100000
+    handle = kernel32.OpenProcess(synchronize, False, process_id)
+    if not handle:
+        return False
+    handle = ctypes.c_void_p(handle)
+    try:
+        return kernel32.WaitForSingleObject(handle, 0) != 0
+    finally:
+        kernel32.CloseHandle(handle)

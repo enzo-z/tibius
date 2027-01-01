@@ -1,5 +1,6 @@
 """The recording being transcribed and the excerpt chosen from it."""
 
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -35,13 +36,24 @@ class Excerpt:
     end: int
 
     @classmethod
-    def parse(cls, start: str, end: str, duration: float) -> "Excerpt":
-        excerpt = cls(parse_timestamp(start), parse_timestamp(end))
+    def parse(cls, start: str | None, end: str | None, duration: float) -> "Excerpt":
+        """Without a start or an end, that side goes as far as the recording does."""
+        excerpt = cls(
+            0 if start is None else parse_timestamp(start),
+            # rounded up, or the last instants would be left out
+            math.ceil(duration) if end is None else parse_timestamp(end),
+        )
+        if end is None and excerpt.end <= excerpt.start:
+            raise TibiusError(
+                f"O trecho começa em {format_timestamp(excerpt.start)}, mas o áudio da "
+                f"gravação termina em {format_timestamp(duration)}."
+            )
         if excerpt.end <= excerpt.start:
             raise TibiusError(
-                f"O fim do trecho ({end}) precisa vir depois do início ({start})."
+                f"O fim do trecho ({format_timestamp(excerpt.end)}) precisa vir depois "
+                f"do início ({format_timestamp(excerpt.start)})."
             )
-        if excerpt.end > duration:
+        if end is not None and excerpt.end > duration:
             raise TibiusError(
                 f"O trecho vai até {format_timestamp(excerpt.end)}, mas o áudio da "
                 f"gravação termina em {format_timestamp(duration)}."
