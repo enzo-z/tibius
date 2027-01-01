@@ -34,10 +34,16 @@ def render_note(
         f"{name}: {json.dumps(value, ensure_ascii=False)}"
         for name, value in properties.items()
     )
-    lines = [f"**{format_timestamp(s.start)}** {s.text}" for s in segments]
+    lines = [f"**{format_timestamp(s.start)}** {_spoken(s)}" for s in segments]
     body = "\n\n".join(lines) or "_Nenhuma fala reconhecida neste trecho._"
     return (
         f"---\n{frontmatter}\n---\n\n"
         f"# Transcrição de {recording.path.stem}\n\n"
         f"## {recording.path.name} ({start} a {end})\n\n{body}\n"
     )
+
+
+def _spoken(segment: Segment) -> str:
+    # tells how far to listen in the recording to try to recover what was said
+    lost = f"_[inaudível até {format_timestamp(segment.end)}]_"
+    return segment.text or lost

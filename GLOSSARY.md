@@ -84,6 +84,10 @@ _Avoid_: Gabarito, dataset
 O registro fiel do que foi dito numa sessão, sem cortes nem reescrita, com os termos corrigidos.
 _Avoid_: Resumo, ata
 
+**Fala inaudível**:
+Uma fala que se ouve na gravação mas que não pôde ser transcrita. Quando dura 2 segundos ou mais, aparece marcada na transcrição, para não se confundir com silêncio.
+_Avoid_: Trecho inaudível, silêncio, lacuna
+
 **Nota de sessão**:
 A nota do Mestre sobre uma sessão, com preparação e cenas narradas. É distinta da transcrição e pertence só a ele.
 _Avoid_: Transcrição, recap

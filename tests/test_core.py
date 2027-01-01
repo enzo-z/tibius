@@ -52,6 +52,19 @@ def test_an_excerpt_without_speech_says_so_in_the_note(make_core, recording):
     assert "Nenhuma fala reconhecida neste trecho" in text
 
 
+def test_speech_that_was_lost_is_marked_and_silence_is_not(make_core, recording):
+    """The silence around the tones, and the excerpt without any, get no mark."""
+    core = make_core(ToneTranscriber(inaudible=(1,)))
+
+    job = core.prepare(recording, start="00:00:30", end="00:00:45")
+    core.run(job)
+
+    text = core.publish(job).read_text(encoding="utf-8")
+    assert "**00:00:37** _[inaudível até 00:00:38]_\n" in text
+    assert text.count("inaudível") == 1
+    assert "**00:00:41** fala número 2" in text
+
+
 def test_a_model_given_as_a_windows_path_keeps_the_properties_readable(
     make_core, recording
 ):

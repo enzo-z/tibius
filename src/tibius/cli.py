@@ -1,16 +1,21 @@
 """Development command: transcribes an excerpt and publishes it to a test vault."""
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 from tibius.core import Core
+from tibius.engines import Transcriber
 from tibius.errors import TibiusError
 from tibius.faster_whisper_engine import FasterWhisperTranscriber
 from tibius.publisher import Publisher, read_forbidden_vault
+from tibius.whisper_cpp_engine import WhisperCppTranscriber
 
 PROJECT = Path(__file__).resolve().parents[2]
 CONFIG = PROJECT / ".fabrica" / "config.json"
+# The default comes first. It was chosen by measuring: scripts/benchmark_engines.py.
+ENGINES = ("whisper.cpp", "faster-whisper")
 
 
 def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
@@ -22,7 +27,7 @@ def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
         core = Core(
             work_dir=options.trabalho,
             publisher=Publisher(options.vault, read_forbidden_vault(config)),
-            transcriber=FasterWhisperTranscriber(options.modelo),
+            transcriber=build_transcriber(options.motor, options.modelo),
         )
         job = core.prepare(options.gravacao, options.inicio, options.fim)
         print("Transcrevendo o trecho. Isso pode demorar.", flush=True)
@@ -43,6 +48,23 @@ def main(argv: list[str] | None = None, config: Path = CONFIG) -> int:
     return 0
 
 
+def build_transcriber(engine: str, model: str | None = None) -> Transcriber:
+    """The engine by its name in ENGINES, with its own default model if none is given."""
+    chosen = {"model": model} if model else {}
+    if engine == "faster-whisper":
+        return FasterWhisperTranscriber(**chosen)
+    if engine != "whisper.cpp":
+        raise TibiusError(
+            f'Motor de transcrição desconhecido: "{engine}". Use um destes: '
+            f"{', '.join(ENGINES)}."
+        )
+    folder = os.environ.get("TIBIUS_WHISPER_CPP")
+    return WhisperCppTranscriber(
+        Path(folder) if folder else PROJECT / "trabalho" / "ferramentas/whisper.cpp",
+        **chosen,
+    )
+
+
 def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="tibius",
@@ -52,7 +74,13 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--inicio", required=True, help="HH:MM:SS ou MM:SS")
     parser.add_argument("--fim", required=True, help="HH:MM:SS ou MM:SS")
     parser.add_argument(
-        "--modelo", default="small", help="modelo do Whisper (padrão: %(default)s)"
+        "--motor",
+        choices=ENGINES,
+        default=ENGINES[0],
+        help="motor de transcrição (padrão: %(default)s)",
+    )
+    parser.add_argument(
+        "--modelo", help="modelo do Whisper (padrão: large-v3, no formato do motor)"
     )
     parser.add_argument(
         "--vault",

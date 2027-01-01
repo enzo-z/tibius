@@ -1,0 +1,2 @@
+# roda no Git Bash, que não aceita fim de linha do Windows
+*.sh text eol=lf
