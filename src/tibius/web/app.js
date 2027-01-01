@@ -5,12 +5,16 @@ const token = document.querySelector("meta[name=token]").content;
 const app = document.getElementById("app");
 const offline = document.getElementById("offline");
 const announcement = document.getElementById("announcement");
+const refusal = document.getElementById("refusal");
+const confirmation = document.getElementById("confirmation");
 
 let state = null; // as last told by the tool
-let menuOpen = window.matchMedia("(min-width: 821px)").matches;
+const wide = window.matchMedia("(min-width: 821px)"); // the same width as in style.css
+let menuOpen = wide.matches;
 let draft = null; // the transcription being prepared, kept while other views are open
 let refreshView = () => {};
 let problem = null;
+let problemHome = null; // what the problem comes after when it is not about a field
 
 // Talking to the tool
 
@@ -34,7 +38,7 @@ async function call(path, content) {
   }
   if (!response.ok) {
     const error = new Error(answer.error);
-    error.status = response.status;
+    error.field = answer.field;
     throw error;
   }
   return answer;
@@ -81,11 +85,35 @@ async function attempt(action, done) {
   await update().catch(() => {}); // the periodic one tells when there is no answer
 }
 
-function showProblem(message) {
+/** Shows it beside the field to correct, if there is one, and takes the user there. */
+function showProblem(message, field) {
   if (!problem) return;
+  problemHome ??= problem.previousElementSibling;
+  for (const marked of app.querySelectorAll("[aria-describedby~=problem]")) {
+    marked.removeAttribute("aria-invalid");
+    describe(marked, false);
+  }
   problem.textContent = message;
   problem.hidden = !message;
-  if (message) problem.scrollIntoView({ block: "nearest" });
+  const place = message && field?.closest(".field");
+  (place || problemHome).after(problem);
+  if (!message) return;
+  if (field) {
+    if (field.matches("input")) field.setAttribute("aria-invalid", "true");
+    describe(field, true);
+    field.focus();
+  }
+  problem.scrollIntoView({ block: "nearest" });
+}
+
+/** Ties the problem to a field, besides what already describes it. */
+function describe(field, problematic) {
+  const others = (field.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((id) => id && id !== "problem");
+  const ids = problematic ? ["problem", ...others] : others;
+  if (ids.length) field.setAttribute("aria-describedby", ids.join(" "));
+  else field.removeAttribute("aria-describedby");
 }
 
 function announce(message) {
@@ -149,50 +177,79 @@ function keep(container, entries) {
   for (const node of old.values()) node.remove();
 }
 
-/** Redraws and leaves the focus where it was, even if its control was redrawn. */
+/**
+ * Redraws and leaves the focus where it was, even if its control was redrawn. If its row
+ * is gone, the one that took its place gets the focus.
+ */
 function keepingFocus(redraw) {
   const before = document.activeElement;
   const control = before?.dataset.control;
   const place = before?.closest("aside") ? "aside" : "main";
-  const key = before?.closest("[data-key]")?.dataset.key;
+  const row = before?.closest("[data-key]");
+  const keys = [row, row?.nextElementSibling, row?.previousElementSibling].map(
+    (node) => node?.dataset.key,
+  );
   redraw();
   if (!before || before === document.body || document.activeElement === before) return;
   if (before.isConnected) return before.focus({ preventScroll: true });
   const area = app.querySelector(place) ?? app;
-  const row = [...area.querySelectorAll("[data-key]")].find(
-    (node) => node.dataset.key === key,
-  );
-  const same = control && row?.querySelector(`[data-control="${control}"]`);
-  const target = same || row?.querySelector("a, button") || area.querySelector("h1, h2");
+  const rows = [...area.querySelectorAll("[data-key]")];
+  const now = keys
+    .map((key) => key && rows.find((node) => node.dataset.key === key))
+    .find(Boolean);
+  const same = control && now?.querySelector(`[data-control="${control}"]`);
+  const target = same || now?.querySelector("a, button") || area.querySelector("h1, h2");
   target?.focus({ preventScroll: true });
 }
 
 function refresh() {
+  if (confirmation.open) return; // what it is about, and its button, stay as they are
   keepingFocus(() => {
     for (const node of app.querySelectorAll("[data-pause]")) drawPause(node);
     drawMenu();
+    drawRefusal();
     refreshView();
   });
 }
 
+/** Tells, in the other views, that what was sent from the draft was refused. */
+function drawRefusal() {
+  const text = viewOpen().name !== "nova" && draft?.refusal?.text;
+  refusal.hidden = !text;
+  if (!text || refusal.drawn === draft.refusal) return;
+  refusal.drawn = draft.refusal;
+  refusal.replaceChildren(
+    `A transcrição que você preparou não entrou na fila. ${text} `,
+    el("a", { href: "#nova" }, "Voltar a ela"),
+  );
+}
+
 // Which view is open: #nova, #item/<id> or the list
 
-function openView() {
+function viewOpen() {
   const [name, id] = location.hash.slice(1).split("/");
+  return { name, id };
+}
+
+function openView() {
+  const { name, id } = viewOpen();
   const main = el("main");
-  problem = el("p", { class: "problem", role: "alert", hidden: true });
+  problem = el("p", { class: "problem", role: "alert", id: "problem", hidden: true });
+  problemHome = null;
+  if (!wide.matches) menuOpen = false; // there it covers the view
   const withMenu = name === "nova" || name === "item";
   app.className = withMenu ? "with-menu" : "";
   app.replaceChildren(...(withMenu ? [el("aside", { "aria-label": "Fila" })] : []), main);
   refreshView = () => {};
   if (name === "nova") openDraft(main);
-  else if (name === "item") openItem(main, decodeURIComponent(id ?? ""));
+  else if (name === "item") openItem(main, id);
   else openList(main);
   refresh();
   const title = main.querySelector("h1");
   document.title = `${title.textContent} · tibius`;
   title.focus({ preventScroll: true });
   scrollTo(0, 0);
+  if (name === "nova") showRefusal();
 }
 
 const heading = (text) => el("h1", { tabindex: "-1" }, text);
@@ -205,6 +262,7 @@ function pauseButton() {
   const node = el("button", {
     type: "button",
     "data-pause": true,
+    "data-control": "pause",
     onclick: async () => {
       if (node.getAttribute("aria-disabled") === "true") return;
       if (state.paused) {
@@ -250,7 +308,7 @@ const pauseNotice = () =>
 function drawMenu() {
   const menu = app.querySelector("aside");
   if (!menu) return;
-  const open = decodeURIComponent(location.hash).split("item/")[1];
+  const { id: open } = viewOpen();
   app.classList.toggle("menu-closed", !menuOpen);
   const toggle = button(
     menuOpen ? "«" : "»",
@@ -278,6 +336,7 @@ function drawMenu() {
     const summary = running
       ? [`Sessão ${running.session}`, running.status]
       : [state.paused ? "Pausada" : "Parada", ""];
+    entries.push({ key: "pause", data: 0, build: pauseButton });
     entries.push({
       key: "summary",
       data: [summary, running?.id],
@@ -309,7 +368,7 @@ function drawMenu() {
     list,
     sorted.map((item) => ({
       key: item.id,
-      data: [item.session, item.status, item.state, item.id === open],
+      data: [item.session, item.status, item.state, item.id === open, whichOne(item)],
       build: () =>
         el(
           "li",
@@ -322,6 +381,7 @@ function drawMenu() {
               "aria-current": item.id === open ? "page" : undefined,
             },
             el("b", {}, `Sessão ${item.session}`),
+            whichOne(item) && el("span", {}, whichOne(item)),
             el("span", { class: item.state === "failed" ? "bad" : "dim" }, item.status),
           ),
         ),
@@ -338,6 +398,18 @@ const GROUPS = [
 ];
 
 const itemsIn = (states) => state.items.filter((item) => states.includes(item.state));
+
+const recordingsOf = (item) =>
+  item.recordings.map(({ name, excerpt }) => `${name} (${excerpt})`).join(", ");
+
+/** What tells the item from the others of the same session, if there are any. */
+const whichOne = (item) =>
+  state.items.some((other) => other.id !== item.id && other.session === item.session)
+    ? recordingsOf(item)
+    : "";
+
+const nameOf = (item) =>
+  whichOne(item) ? `Sessão ${item.session}, ${whichOne(item)}` : `Sessão ${item.session}`;
 
 function openList(main) {
   const notice = el("p", { class: "notice", hidden: true });
@@ -376,7 +448,7 @@ function openList(main) {
         list,
         items.map((item) => ({
           key: item.id,
-          data: [item, neighbor(item, -1), neighbor(item, 1)],
+          data: [item, whichOne(item), neighbor(item, -1), neighbor(item, 1)],
           build: () => itemLine(item),
         })),
       );
@@ -385,7 +457,7 @@ function openList(main) {
 }
 
 function itemLine(item) {
-  const names = item.recordings.map((recording) => recording.name).join(", ");
+  const names = whichOne(item) || item.recordings.map(({ name }) => name).join(", ");
   return el(
     "li",
     { class: "line" },
@@ -395,7 +467,7 @@ function itemLine(item) {
       { class: "stack tight" },
       statusOf(item),
       item.error && el("p", { class: "bad text" }, item.error),
-      el("p", { class: "dim small clamp", title: names }, `${plural(item.recordings.length, "gravação", "gravações")}: ${names}`),
+      el("p", { class: "dim small" }, `${plural(item.recordings.length, "gravação", "gravações")}: ${names}`),
     ),
     itemActions(item),
   );
@@ -415,7 +487,7 @@ function neighbor(item, step) {
 }
 
 function itemActions(item) {
-  const name = `Sessão ${item.session}`;
+  const name = nameOf(item);
   const row = el("div", { class: "row end" });
   if (item.state === "waiting" && state.items.filter((other) => other.state === "waiting").length > 1) {
     for (const [step, sign, where] of [[-1, "↑", "para cima"], [1, "↓", "para baixo"]]) {
@@ -445,7 +517,7 @@ function itemActions(item) {
     );
   }
   const ended = item.state === "done" || item.state === "failed";
-  const verb = ended ? "Tirar da lista" : "Cancelar";
+  const verb = ended ? "Tirar da fila" : "Cancelar";
   row.append(
     button(
       verb,
@@ -453,8 +525,8 @@ function itemActions(item) {
         const sure = await confirm({
           title: `${verb} a ${name}?`,
           text: "As gravações não são apagadas. O que já foi feito fica guardado e é aproveitado se você adicionar os mesmos trechos de novo.",
-          yes: ended ? "Tirar da lista" : "Cancelar transcrição",
-          no: ended ? "Deixar na lista" : "Manter na fila",
+          yes: ended ? "Tirar da fila" : "Cancelar o item",
+          no: "Manter na fila",
         });
         if (sure) await attempt(() => call("/api/items/cancel", { id: item.id }), `${name} saiu da fila.`);
       },
@@ -465,47 +537,51 @@ function itemActions(item) {
 }
 
 function confirm({ title, text, yes, no }) {
-  const dialog = document.getElementById("confirmation");
   const part = (name) => document.getElementById(`confirmation-${name}`);
   part("title").textContent = title;
   part("text").textContent = text;
   part("yes").textContent = yes;
   part("no").textContent = no;
   return new Promise((resolve) => {
-    dialog.returnValue = "";
-    part("yes").onclick = () => dialog.close("yes");
-    part("no").onclick = () => dialog.close("");
-    dialog.onclose = () => resolve(dialog.returnValue === "yes");
-    dialog.showModal();
+    // without waiting for the event of closing, which a tab that is not showing delays
+    const answer = (sure) => () => {
+      confirmation.close();
+      resolve(sure);
+    };
+    part("yes").onclick = answer(true);
+    part("no").onclick = answer(false);
+    confirmation.onclose = () => resolve(false); // with Esc
+    confirmation.showModal();
   });
 }
 
-// One transcription
+// One item
 
 const STEP_STATES = {
   done: "concluída",
   current: "em andamento",
   stopped: "interrompida, recomeça aqui",
   failed: "falhou",
+  alongside: "junto com a transcrição",
   pending: "a fazer",
 };
 
 function openItem(main, id) {
-  const title = heading("Transcrição");
+  const title = heading("Item da fila");
   const body = el("div", { class: "stack" });
   main.append(el("a", { href: "#" }, "← Transcrições"), problem, title, body);
   refreshView = () => {
     const item = state.items.find((one) => one.id === id);
-    const text = item ? `Sessão ${item.session}` : "Transcrição";
+    const text = item ? `Sessão ${item.session}` : "Item da fila";
     if (title.textContent !== text) title.textContent = text;
     keep(body, [
       item
         ? {
             key: "item",
-            data: [item, state.paused, state.pausing, neighbor(item, -1), neighbor(item, 1)],
+            data: [item, whichOne(item), state.paused, state.pausing, neighbor(item, -1), neighbor(item, 1)],
             build: () => itemDetails(item),
           }
-        : { key: "gone", data: 0, build: () => el("p", {}, "Esta transcrição não está mais na fila.") },
+        : { key: "gone", data: 0, build: () => el("p", {}, "Este item não está mais na fila.") },
     ]);
   };
   refreshView();
@@ -524,7 +600,7 @@ function itemDetails(item) {
     state.paused && item.state !== "done" && el("p", { class: "notice" }, pauseNotice()),
     item.error && el("p", { class: "bad text" }, item.error),
     item.state === "failed" &&
-      el("p", {}, "Depois de resolver, use “Tentar de novo”: as etapas já concluídas são aproveitadas."),
+      el("p", {}, "“Tentar de novo” aproveita as etapas já concluídas."),
     item.state === "done" &&
       el("p", { class: "dim" }, "O texto está guardado nesta máquina. A revisão e a publicação ainda não fazem parte desta página."),
     itemActions(item),
@@ -568,12 +644,20 @@ const newDraft = () => ({
   sessionTyped: false,
   hint: "",
   choosing: false,
+  reading: null, // the choice whose recordings are being read, after the window closed
+  people: state.participants, // as shown here, whatever another tab does
   absent: new Set(),
   guests: [],
+  typed: { usual: "", guest: "" }, // names not added yet
   editingPeople: false,
   excerpt: false,
   useClaude: true,
+  sending: false,
+  refusal: null, // why it did not enter the queue
 });
+
+const isFilled = ({ recordings, sessionTyped, absent, guests, typed }) =>
+  recordings.length || sessionTyped || absent.size || guests.length || typed.usual || typed.guest;
 
 const QUESTIONS = [
   ["Gravações e sessão", "Quais gravações?"],
@@ -581,9 +665,11 @@ const QUESTIONS = [
   ["Trecho e Claude", "Alguma coisa diferente desta vez?"],
 ];
 
+let drawDraft = () => {};
+
 function openDraft(main) {
   draft ??= newDraft();
-  if (!state.participants.length) draft.editingPeople = true;
+  if (!draft.people.length) draft.editingPeople = true;
   const steps = el("ol", { class: "plain questions", "aria-label": "Perguntas" });
   const title = heading("");
   const form = el("form", {
@@ -591,20 +677,30 @@ function openDraft(main) {
     onsubmit: (event) => {
       event.preventDefault();
       if (draft.step < 2) goTo(draft.step + 1);
-      else enqueue(form);
+      else if (isReadyFor(draft.step)) enqueue();
+    },
+    oninput: () => {
+      draft.refusal = null;
+      if (!problem.hidden) showProblem("");
     },
   });
   main.append(el("a", { href: "#" }, "← Transcrições"), steps, title, problem, form);
 
-  function goTo(step) {
+  /** If something is missing before the step, goes there and tells. */
+  function isReadyFor(step) {
     for (let passed = 0; passed < step; passed++) {
       const missing = [missingInRecordings, missingInPeople][passed]();
       if (!missing) continue;
       if (draft.step !== passed) draw(passed);
-      showProblem(missing.text);
-      form.querySelector(missing.at)?.focus();
-      return;
+      showProblem(missing.text, form.querySelector(missing.at));
+      return false;
     }
+    return true;
+  }
+
+  function goTo(step) {
+    draft.refusal = null;
+    if (!isReadyFor(step)) return;
     draw(step);
     title.focus({ preventScroll: true });
     scrollTo(0, 0);
@@ -624,42 +720,59 @@ function openDraft(main) {
         ),
       ),
     );
+    const next = step < 2 ? "Continuar" : draft.sending ? "Conferindo as gravações…" : "Transcrever";
     form.replaceChildren(
       el("div", { class: "card" }, [recordingsStep, peopleStep, lastStep][step]()),
       el(
         "div",
         { class: "row apart" },
         step ? button("Voltar", () => goTo(step - 1)) : el("span"),
-        el("button", { type: "submit", class: "primary" }, step < 2 ? "Continuar" : "Transcrever"),
+        el("button", { type: "submit", class: "primary" }, next),
       ),
     );
+    // what was sent can be neither changed nor sent again before the answer
+    steps.inert = form.inert = draft.sending;
   }
 
-  draw(draft.step);
+  drawDraft = () => draw(draft.step);
+  drawDraft();
 }
 
 function missingInRecordings() {
+  if (draft.reading)
+    return { text: "As gravações escolhidas ainda estão sendo lidas. Espere terminar ou desista da leitura.", at: "#give-up" };
+  if (draft.choosing)
+    return { text: "A janela de escolha ainda está aberta. Escolha as gravações nela ou feche-a antes de continuar.", at: "#choose" };
   if (!draft.recordings.length) return { text: "Escolha ao menos uma gravação.", at: "#choose" };
   if (draft.recordings.some((recording) => recording.error))
-    return { text: "Tire da lista as gravações que não podem ser lidas.", at: "#recordings button" };
+    return { text: "Tire da lista as gravações que não podem ser lidas.", at: "li:has(.bad) [data-control=remove]" };
   if (!/^\s*[0-9]{1,4}\s*$/.test(draft.session))
     return { text: "Informe o número da sessão, só com algarismos, como 37.", at: "#session" };
 }
 
 function missingInPeople() {
-  if (!present().length && !draft.guests.length)
-    return { text: "Marque ao menos uma pessoa que estava na sessão.", at: "input" };
+  return (
+    nameLeft("usual", "Adicionar") ??
+    nameLeft("guest", "Adicionar convidado") ??
+    (present(draft).length || draft.guests.length
+      ? undefined
+      : { text: "Marque ao menos uma pessoa que estava na sessão.", at: "input" })
+  );
 }
 
-const present = () => state.participants.filter((name) => !draft.absent.has(name));
+/** A name that was typed and not added, which would be lost without notice. */
+function nameLeft(field, action) {
+  const name = draft.typed[field].trim();
+  if (name) return { text: `“${name}” ainda não foi adicionado. Use “${action}” ou apague o nome.`, at: `#${field}` };
+}
 
-async function enqueue(form) {
-  const submit = form.querySelector("[type=submit]");
-  if (submit.getAttribute("aria-disabled") === "true") return;
-  submit.setAttribute("aria-disabled", "true");
-  submit.textContent = "Conferindo as gravações…";
-  showProblem("");
+const present = ({ people, absent }) => people.filter((name) => !absent.has(name));
+
+async function enqueue() {
   const sent = draft;
+  sent.sending = true;
+  drawDraft();
+  announce("Conferindo as gravações…");
   try {
     const { id } = await call("/api/items", {
       recordings: sent.recordings.map(({ path, start, end }) => ({
@@ -668,22 +781,33 @@ async function enqueue(form) {
         end: sent.excerpt ? end : "",
       })),
       session: sent.session,
-      present: present(),
-      absent: state.participants.filter((name) => sent.absent.has(name)),
+      present: present(sent),
+      absent: sent.people.filter((name) => sent.absent.has(name)),
       guests: sent.guests,
       use_claude: sent.useClaude,
     });
-    draft = null;
     await update().catch(() => {});
-    announce("A transcrição entrou na fila.");
+    draft = null; // only now, so that until here this is the one that opens
+    announce("O item entrou na fila.");
     // not over another view that was opened meanwhile
-    if (form.isConnected) location.hash = `item/${id}`;
+    if (viewOpen().name === "nova") location.hash = `item/${id}`;
   } catch (error) {
-    if (form.isConnected) showProblem(error.message);
-  } finally {
-    submit.removeAttribute("aria-disabled");
-    submit.textContent = "Transcrever";
+    sent.sending = false;
+    sent.refusal = {
+      text: error.message,
+      recording: error.field && sent.recordings[error.field.recording],
+      side: error.field?.side,
+    };
+    if (viewOpen().name === "nova") openView();
+    else refresh();
   }
+}
+
+function showRefusal() {
+  if (!draft.refusal) return;
+  const { text, recording, side } = draft.refusal;
+  const field = recording && `${side}-${draft.recordings.indexOf(recording)}`;
+  showProblem(text, field && document.getElementById(field));
 }
 
 // First question: recordings and session
@@ -695,8 +819,14 @@ function recordingsStep() {
   const list = el("ol", { class: "plain", id: "recordings" });
   const order = el("p", { class: "dim small" }, "A ordem da lista é a ordem da sessão.");
   const waiting = el("p", { class: "notice", role: "status" });
+  const giveUp = button(
+    "Desistir da leitura",
+    () => attempt(() => call("/api/choice/give-up", { id: chosen.reading })),
+    { id: "give-up" },
+  );
   const choose = button("", () => chooseRecordings(chosen), { id: "choose" });
   const hint = el("p", { class: "dim small", id: "session-hint" });
+  const taken = el("p", { class: "notice", id: "session-taken", role: "status" });
   const session = el("input", {
     id: "session",
     type: "text",
@@ -704,35 +834,51 @@ function recordingsStep() {
     autocomplete: "off",
     maxlength: "4",
     size: "5",
-    "aria-describedby": "session-hint",
-    value: draft.session,
+    "aria-describedby": "session-hint session-taken",
+    value: chosen.session,
     oninput: () => {
-      draft.session = session.value;
-      draft.sessionTyped = session.value.trim() !== "";
+      chosen.session = session.value;
+      chosen.sessionTyped = session.value.trim() !== "";
+      drawTaken();
     },
   });
 
+  const drawTaken = () => {
+    const number = chosen.session.trim() && Number(chosen.session);
+    const same = state.items.filter((item) => item.session === number);
+    taken.hidden = !same.length;
+    const text = same.length
+      ? `A sessão ${number} já está na fila, com ${same.map(recordingsOf).join("; ")}. Se continuar, ela terá mais um item.`
+      : "";
+    if (taken.textContent !== text) taken.textContent = text;
+  };
+  refreshView = drawTaken;
+
   drawRecordings = () => {
-    const { recordings } = draft ?? chosen;
+    const { recordings } = chosen;
     choose.textContent = recordings.length ? "Adicionar gravações…" : "Escolher gravações…";
     if (chosen.choosing) choose.setAttribute("aria-disabled", "true");
     else choose.removeAttribute("aria-disabled");
     waiting.hidden = !chosen.choosing;
-    const text = chosen.choosing
-      ? "Escolha os arquivos na janela do Windows que se abriu. Se ela não aparecer, procure-a na barra de tarefas. Gravações longas podem levar um instante para ser lidas."
-      : "";
+    giveUp.hidden = !chosen.reading;
+    const text = chosen.reading
+      ? "Lendo as gravações escolhidas. Se demorar demais, verifique o disco ou desista: as que já foram lidas ficam."
+      : chosen.choosing
+        ? "Escolha os arquivos na janela do Windows que se abriu. Se ela não aparecer, procure-a na barra de tarefas."
+        : "";
     if (waiting.textContent !== text) waiting.textContent = text;
     list.hidden = recordings.length === 0;
     order.hidden = recordings.length < 2;
     hint.textContent = chosen.hint;
     if (session.value !== chosen.session) session.value = chosen.session;
+    drawTaken();
     keepingFocus(() =>
       keep(
         list,
         recordings.map((recording, position) => ({
           key: recording.path,
           data: [recording.duration, recording.error, position, recordings.length],
-          build: () => recordingLine(recording, position),
+          build: () => recordingLine(chosen, recording, position),
         })),
       ),
     );
@@ -745,15 +891,17 @@ function recordingsStep() {
     order,
     el("div", {}, choose),
     waiting,
-    el("div", { class: "stack tight" }, el("label", { for: "session" }, "Número da sessão"), el("div", {}, session), hint),
+    giveUp,
+    el("div", { class: "stack tight field" }, el("label", { for: "session" }, "Número da sessão"), el("div", {}, session), hint),
+    taken,
   ];
 }
 
-function recordingLine(recording, position) {
-  const count = draft.recordings.length;
+function recordingLine(chosen, recording, position) {
+  const count = chosen.recordings.length;
   const move = (step) => () => {
-    const [moved] = draft.recordings.splice(position, 1);
-    draft.recordings.splice(position + step, 0, moved);
+    const [moved] = chosen.recordings.splice(position, 1);
+    chosen.recordings.splice(position + step, 0, moved);
     drawRecordings();
     announce(`${recording.name} é a gravação ${position + step + 1} de ${count}.`);
   };
@@ -774,7 +922,7 @@ function recordingLine(recording, position) {
       count > 1 &&
         [[-1, "↑", "antes"], [1, "↓", "depois"]].map(([step, sign, where]) =>
           button(sign, move(step), {
-            off: !draft.recordings[position + step],
+            off: !chosen.recordings[position + step],
             class: "small",
             "data-control": `move${step}`,
             "aria-label": `Pôr ${recording.name} ${where}`,
@@ -784,9 +932,11 @@ function recordingLine(recording, position) {
       button(
         "Tirar",
         () => {
-          draft.recordings.splice(position, 1);
+          showProblem("");
+          chosen.recordings.splice(position, 1);
           drawRecordings();
-          suggestSession(draft);
+          if (!chosen.recordings.length) document.getElementById("choose").focus();
+          suggestSession(chosen);
         },
         { class: "small", "data-control": "remove", "aria-label": `Tirar ${recording.name}` },
       ),
@@ -804,19 +954,26 @@ async function chooseRecordings(chosen) {
     do {
       await new Promise((resolve) => setTimeout(resolve, 300));
       choice = await call("/api/choice");
-    } while (choice.id === id && choice.open);
-    if (choice.id !== id) return;
+      if (choice.id !== id) throw new Error("A escolha foi refeita em outra aba. Escolha de novo.");
+      if (choice.reading && !chosen.reading) {
+        chosen.reading = id;
+        drawRecordings();
+      }
+    } while (choice.open);
     if (choice.error) throw new Error(choice.error);
-    const known = new Set(chosen.recordings.map(({ path }) => path.toLowerCase()));
     for (const { path, folder, name, duration, error } of choice.recordings) {
-      if (known.has(path.toLowerCase())) continue;
-      chosen.recordings.push({ path, folder, name, duration, error, start: "", end: "" });
+      const recording = { path, folder, name, duration, error, start: "", end: "" };
+      const known = chosen.recordings.findIndex((one) => one.path.toLowerCase() === path.toLowerCase());
+      if (known < 0) chosen.recordings.push(recording);
+      else if (chosen.recordings[known].error) chosen.recordings[known] = recording;
     }
     await suggestSession(chosen);
   } catch (error) {
     if (draft === chosen) showProblem(error.message);
   } finally {
     chosen.choosing = false;
+    chosen.reading = null;
+    if (document.activeElement?.id === "give-up") document.getElementById("choose").focus();
     drawRecordings();
   }
 }
@@ -841,8 +998,10 @@ async function suggestSession(chosen) {
 // Second question: who was there
 
 function peopleStep() {
+  draft.people = state.participants;
   const area = el("div", { class: "stack" });
   const redraw = (focus) => {
+    showProblem("");
     area.replaceChildren(...peopleParts(redraw));
     if (focus) (area.querySelector(focus) ?? area.querySelector("button, input"))?.focus();
   };
@@ -850,26 +1009,32 @@ function peopleStep() {
   return [area];
 }
 
+const LONGEST_NAME = 80; // as in session.py
+
 function peopleParts(redraw) {
-  const names = state.participants;
-  const changePeople = async (path, name, focus) => {
+  const names = draft.people;
+  const changePeople = async (path, name, done) => {
     showProblem("");
     try {
-      state.participants = (await call(path, { name })).participants;
-      redraw(focus);
-      return true;
+      const { participants } = await call(path, { name });
+      state.participants = draft.people = participants;
+      done();
+      redraw("#usual");
     } catch (error) {
-      showProblem(error.message);
-      return false;
+      showProblem(error.message, document.getElementById("usual"));
     }
   };
   const addGuest = (input) => {
     const name = input.value.trim().replace(/\s+/g, " ");
     const taken = [...names, ...draft.guests].map((one) => one.toLowerCase());
-    if (!name) return showProblem("Escreva o nome do convidado.");
-    if (taken.includes(name.toLowerCase())) return showProblem(`"${name}" já está na lista.`);
-    showProblem("");
+    const length = [...name].length;
+    if (!/[\p{L}\p{N}]/u.test(name))
+      return showProblem("Escreva o nome do convidado, com ao menos uma letra.", input);
+    if (length > LONGEST_NAME)
+      return showProblem(`O nome tem ${length} caracteres, e o máximo é ${LONGEST_NAME}. Encurte-o.`, input);
+    if (taken.includes(name.toLowerCase())) return showProblem(`“${name}” já está na lista.`, input);
     draft.guests.push(name);
+    draft.typed.guest = "";
     redraw("#guest");
   };
   return [
@@ -900,10 +1065,7 @@ function peopleParts(redraw) {
                 draft.editingPeople &&
                   button(
                     "Tirar",
-                    () => {
-                      draft.absent.delete(name);
-                      changePeople("/api/participants/remove", name, "#usual");
-                    },
+                    () => changePeople("/api/participants/remove", name, () => draft.absent.delete(name)),
                     { class: "small", "aria-label": `Tirar ${name} dos participantes habituais` },
                   ),
               ),
@@ -918,7 +1080,7 @@ function peopleParts(redraw) {
         ),
     draft.editingPeople &&
       nameField("usual", "Novo participante habitual", "Adicionar", (input) =>
-        changePeople("/api/participants/add", input.value, "#usual"),
+        changePeople("/api/participants/add", input.value, () => (draft.typed.usual = "")),
       ),
     names.length > 0 &&
       el(
@@ -927,6 +1089,8 @@ function peopleParts(redraw) {
         button(
           draft.editingPeople ? "Concluir a edição da lista" : "Editar a lista de habituais",
           () => {
+            const left = nameLeft("usual", "Adicionar");
+            if (left) return showProblem(left.text, document.querySelector(left.at));
             draft.editingPeople = !draft.editingPeople;
             redraw("#edit-people");
           },
@@ -968,7 +1132,8 @@ function nameField(id, label, action, add) {
     id,
     type: "text",
     autocomplete: "off",
-    maxlength: "80",
+    value: draft.typed[id],
+    oninput: () => (draft.typed[id] = input.value),
     onkeydown: (event) => {
       if (event.key !== "Enter" || event.isComposing) return;
       event.preventDefault();
@@ -977,7 +1142,7 @@ function nameField(id, label, action, add) {
   });
   return el(
     "div",
-    { class: "stack tight" },
+    { class: "stack tight field" },
     el("label", { for: id }, label),
     el("div", { class: "row" }, input, button(action, () => add(input))),
   );
@@ -1007,7 +1172,7 @@ function lastStep() {
         "fieldset",
         {},
         el("legend", {}, recording.name),
-        el("div", { class: "row" }, field("start", "Início", "00:00:00"), field("end", "Fim", recording.duration ?? "")),
+        el("div", { class: "row field" }, field("start", "Início", "00:00:00"), field("end", "Fim", recording.duration ?? "")),
       );
     }),
   );
@@ -1059,4 +1224,24 @@ function lastStep() {
 }
 
 window.addEventListener("hashchange", () => state && openView());
+window.addEventListener("beforeunload", (event) => {
+  if (draft && isFilled(draft)) event.preventDefault(); // the browser asks for confirmation
+});
+
+function setMenuOpen(open) {
+  if (!state || menuOpen === open) return;
+  menuOpen = open;
+  refresh();
+}
+wide.addEventListener("change", () => setMenuOpen(wide.matches));
+// in a narrow window the menu covers the view, and leaves like a dialog
+document.addEventListener("click", (event) => {
+  const inside = event.composedPath().includes(app.querySelector("aside"));
+  if (!wide.matches && !(inside && !event.target.closest("a"))) setMenuOpen(false);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || wide.matches || !menuOpen || confirmation.open) return;
+  setMenuOpen(false);
+  app.querySelector("aside [data-control=toggle]")?.focus();
+});
 follow();
