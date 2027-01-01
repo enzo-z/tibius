@@ -1254,6 +1254,46 @@ def test_no_pair_of_notes_undoes_a_decision_of_enzo(
             note.unlink()
 
 
+@pytest.mark.parametrize(
+    ("title", "heard", "written"),
+    [
+        ("Characters/O Starosta", "o Starosta Fedar", "o Starosta Wyatt Fedar"),
+        ("Characters/O Odo", "o Odo Zentaryn", "o Odo Zentarin"),
+        ("Characters/O Magnus", "o Magnus Obendorf", "o Magnus Obendorff"),
+        ("Characters/O Otto", "o Otto Zentarin", "o Odo Zentarin"),
+        ("Lore/A Costa", "a Costa Menagerie", "a Costa Selvagem"),
+        ("Lore/A Costa", "a Costa chegou", "a Costa chegou"),
+        ("Lore/A Costa", "a Costa Selvagem", "a Costa Selvagem"),
+    ],
+)
+def test_a_title_with_an_article_does_not_hide_a_longer_name(
+    make_core, recording, vault, title, heard, written
+):
+    add_note(vault, f"{title}.md")
+
+    assert corrected(make_core(ScriptedTranscriber(heard)), recording) == [written]
+
+
+def test_no_title_with_an_article_hides_a_decision_of_enzo(make_core, recording, vault):
+    """A note named as the first word of each variant of two words or more."""
+    decided = {
+        variant.text: term.forms[variant.lang]
+        for term in Lexicon.load().terms
+        for variant in term.variants
+        if "enzo" in variant.sources and not variant.ambiguous and " " in variant.text
+    }
+    assert decided["Starosta Fedar"] == "Starosta Wyatt Fedar"
+    assert len(decided) >= 15
+    for first in {name.split()[0] for name in decided}:
+        add_note(vault, f"Characters/O {first}.md")
+
+    texts = corrected(
+        make_core(ScriptedTranscriber(*(f"o {name}" for name in decided))), recording
+    )
+
+    assert texts == [f"o {form}" for form in decided.values()]
+
+
 def test_no_title_leaves_a_name_right_and_wrong(make_core, vault):
     """The base lexicon refuses it, because the variant would never be replaced."""
     base = Lexicon.load()

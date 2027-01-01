@@ -301,6 +301,45 @@ def test_a_right_name_that_contains_a_variant_is_not_split(
     assert spoken_lines(note.read_text(encoding="utf-8")) == ["Zorba foi a Porto Sorba"]
 
 
+@pytest.mark.parametrize(
+    ("heard", "written"),
+    [
+        ("o Velho Zorba chegou", "o Velho Zorba Torto chegou"),
+        ("O VELHO ZORBA", "O Velho Zorba Torto"),
+        # the longer name is right, and the variant in it is not replaced
+        ("o Velho Sorba chegou", "o Velho Sorba chegou"),
+        ("o Velho chegou com Sorba", "o Velho chegou com Zorba"),
+        ("o Velho Zorba Torto", "o Velho Zorba Torto"),
+        # only an article is set aside: any other right name is not split
+        ("Porto Velho Zorba", "Porto Velho Zorba"),
+    ],
+)
+def test_a_right_name_with_an_article_does_not_hide_the_name_after_the_article(
+    make_core, recording, lexicon_file, heard, written
+):
+    """Looking from the left, "o Velho" would be found first and taken whole."""
+    old = {
+        "forms": {"any": "Velho"},
+        "category": "character",
+        "sources": ["enzo"],
+        "accepted": ["o Velho", "Velho Sorba", "Porto Velho"],
+    }
+    whole = {
+        "forms": {"any": "Velho Zorba Torto"},
+        "category": "character",
+        "sources": ["enzo"],
+        "variants": {"Velho Zorba": {"lang": "any", "sources": ["enzo"]}},
+    }
+    core = make_core(
+        ScriptedTranscriber(heard),
+        lexicon=Lexicon.load(lexicon_file(ZORBA, old, whole)),
+    )
+
+    report = core.correction_report(finished_job(core, recording))
+
+    assert report.texts == [written]
+
+
 def test_the_report_and_the_raw_text_are_on_disk(make_core, recording):
     core = make_core(ScriptedTranscriber("Belkin e Caio"))
     job = finished_job(core, recording)

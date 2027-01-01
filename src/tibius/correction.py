@@ -7,10 +7,11 @@ from typing import Any, Protocol
 from tibius.lexicon import Lexicon, Reading, words_of
 
 # part of what produced a correction: raise it when the rules below change
-RULE_VERSION = 1
+RULE_VERSION = 2
 
 # every name in them is ordinary words too; other terms say it one by one
 _ORDINARY_CATEGORIES = {"rule", "spell"}
+_ARTICLES = {"o", "a", "os", "as", "the"}
 
 
 class Spoken(Protocol):
@@ -101,15 +102,24 @@ def correct(segments: Sequence[Spoken], lexicon: Lexicon) -> CorrectionReport:
 
 
 def _variants_in(text: str, lexicon: Lexicon) -> list[tuple[int, int, list[Reading]]]:
-    """Where the variants are. The longest name wins, so right names are not split."""
+    """Where the variants are. The longest name wins, so right names are not split.
+
+    A right name that starts with an article does not hide a name that starts after the
+    article and ends after it: in "o Starosta Fedar", "o Starosta" is not looked at.
+    """
     words = words_of(text)
     found = []
     first = 0
+
+    def name_at(position: int) -> tuple[int, int, list[Reading]]:
+        return _name_at(text, words[position : position + lexicon.longest], lexicon)
+
     while first < len(words):
-        start = words[first][0]
-        size, end, readings = _name_at(
-            text, words[first : first + lexicon.longest], lexicon
-        )
+        start, article_end = words[first]
+        size, end, readings = name_at(first)
+        article = text[start:article_end].lower() in _ARTICLES
+        if article and size > 1 and not readings and name_at(first + 1)[0] >= size:
+            size = 1
         if readings:
             found.append((start, end, readings))
         first += size
