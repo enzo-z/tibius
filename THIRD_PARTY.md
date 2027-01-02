@@ -14,6 +14,12 @@
 
 O repositório bzhstack não tinha arquivo de licença no commit b66672c. O autor, Brian, autorizou a instalação por mensagem ao Enzo em 2026-12-30, dizendo que o código é aberto e que esqueceu de anexar a licença. Em 2027-01-01, com base nessa mensagem, o Enzo decidiu manter as duas skills no repositório ao torná-lo público. A licença MIT deste projeto não as cobre: os direitos são do Brian, e quem quiser reutilizá-las deve consultar o repositório dele. Quando a licença entrar lá, copie-a para `licencas/` e atualize a tabela. Guarde a mensagem.
 
+## Arquivos copiados com cortes
+
+| Arquivo neste repo | Origem | Commit | O que mudou | Licença |
+|---|---|---|---|---|
+| `.claude/skills/revisar-tela/lista-vercel.md` | vercel-labs/web-interface-guidelines, `command.md` | 434b7f9 | Ficaram 53 das 90 regras, com o texto original; cabeçalho próprio | MIT (`licencas/web-interface-guidelines-LICENSE`) |
+
 ## Ideias adaptadas, com texto próprio
 
 | Onde | De onde veio a ideia | Licença da origem |
