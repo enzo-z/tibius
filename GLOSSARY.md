@@ -44,6 +44,14 @@ _Avoid_: Fase, passo
 Uma pessoa real presente numa sessão. O conjunto varia de uma sessão para outra, por faltas e convidados.
 _Avoid_: Usuário, membro
 
+**Participante habitual**:
+Um participante que costuma estar nas sessões. Já vem marcado na presença, e quem falta é desmarcado e fica como ausente.
+_Avoid_: Membro, jogador fixo
+
+**Convidado**:
+Um participante de uma sessão que não é habitual.
+_Avoid_: Visitante, extra
+
 **Mestre**:
 O participante que narra e interpreta os NPCs. Também interpreta o personagem de um jogador ausente.
 _Avoid_: DM, GM, narrador

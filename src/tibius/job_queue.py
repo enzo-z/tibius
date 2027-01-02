@@ -19,11 +19,12 @@ from tibius.errors import TibiusError
 from tibius.files import write_whole
 from tibius.processes import shutting_down
 from tibius.recording import Excerpt, Recording
+from tibius.session import Session
 from tibius.worker import Worker, unexpected
 
 _logger = logging.getLogger(__name__)
 
-FORMAT_VERSION = 2  # 1 did not keep the number of participants
+FORMAT_VERSION = 3  # 2 did not keep the session nor the choice about Claude
 
 WAITING = "waiting"
 RUNNING = "running"
@@ -39,11 +40,13 @@ class Item:
     `stage` is the last one that began, in the recording `jobs[current]`; it is None when
     none has begun in that recording yet. An interrupted item keeps them while it waits,
     and a failed one tells where it failed. While running, `error` tells that the
-    engine is not ending.
+    engine is not ending. `use_claude` is whether the text may be sent to Claude.
     """
 
     id: str
     jobs: tuple[Job, ...]
+    session: Session
+    use_claude: bool = True
     state: str = WAITING
     stage: str | None = None
     current: int | None = None
@@ -98,13 +101,26 @@ class Queue:
 
     # A change that cannot be written to disk is refused whole, except for the pause.
 
-    def add(self, jobs: Sequence[Job]) -> Item:
-        """Put a session at the end of the queue, with its recordings in this order."""
+    def add(
+        self,
+        jobs: Sequence[Job],
+        session: Session,
+        use_claude: bool = True,
+        item_id: str | None = None,
+    ) -> Item:
+        """Put a session at the end of the queue, with its recordings in this order.
+
+        With an `item_id` that is already there, returns that item and adds nothing.
+        """
         if not jobs:
             raise TibiusError("Escolha ao menos uma gravação.")
-        item = Item(uuid.uuid4().hex, tuple(jobs))
+        item = Item(item_id or uuid.uuid4().hex, tuple(jobs), session, use_claude)
         with self._changing():
+            for known in self._items:
+                if known.id == item.id:
+                    return known
             _refuse_conflicts([job for i in (*self._items, item) for job in i.jobs])
+            _refuse_repetition(jobs)
             self._commit((*self._items, item), self._paused)
         return item
 
@@ -155,7 +171,7 @@ class Queue:
         with self._changing():
             items = list(self._items)
             item = items.pop(self._position(item_id))
-            items.insert(max(position, 0), item)
+            items.insert(min(max(position, 0), len(items)), item)
             self._commit(tuple(items), self._paused)
 
     def requeue(self, item_id: str) -> None:
@@ -377,6 +393,8 @@ class Queue:
         return Item(
             _typed(data["id"], str),
             jobs,
+            _session_from_json(data["session"]),
+            _typed(data["use_claude"], bool),
             WAITING if state == RUNNING else state,
             _typed(data["stage"], str, NoneType),
             current,
@@ -409,6 +427,22 @@ def _refuse_conflicts(jobs: Sequence[Job]) -> None:
             )
 
 
+def _refuse_repetition(jobs: Sequence[Job]) -> None:
+    folders = set()
+    for job in jobs:
+        if job.folder in folders:
+            raise TibiusError(
+                f"A gravação {job.recording.path.name} está repetida. Deixe só uma."
+            )
+        folders.add(job.folder)
+
+
+def _session_from_json(data: dict[str, Any]) -> Session:
+    people = (_typed(data[group], list) for group in ("present", "absent", "guests"))
+    names = (tuple(_typed(name, str) for name in group) for group in people)
+    return Session(_typed(data["number"], int), *names)
+
+
 def _typed(value: Any, *types: type) -> Any:
     if type(value) not in types:
         raise TypeError(value)
@@ -418,6 +452,8 @@ def _typed(value: Any, *types: type) -> Any:
 def _to_json(item: Item) -> dict[str, Any]:
     return {
         "id": item.id,
+        "session": asdict(item.session),
+        "use_claude": item.use_claude,
         "state": item.state,
         "stage": item.stage,
         "current": item.current,

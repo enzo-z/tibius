@@ -220,7 +220,8 @@ class Core:
         if Recording.locate(job.recording.path) != job.recording:
             raise TibiusError(
                 f"A gravação {job.recording.path} mudou depois de ser escolhida. "
-                "Escolha-a de novo."
+                "Se ela ainda está sendo gravada ou copiada, espere terminar. Depois, "
+                "prepare a transcrição de novo: tentar de novo este pedido não resolve."
             )
         with replacing(job.audio) as partial:
             audio.extract_excerpt(job.recording.path, job.excerpt, partial)

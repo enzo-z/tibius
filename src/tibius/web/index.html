@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="token" content="{{token}}" />
+    <title>Transcrições · tibius</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%238a2432'/%3E%3Cpath d='M4 6v4M8 3v10M12 5v6' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" type="module"></script>
+  </head>
+  <body>
+    <p id="offline" role="alert" hidden>
+      A ferramenta não está respondendo. Se ela foi fechada, abra-a de novo: a fila
+      está guardada e continua de onde parou.
+    </p>
+    <p id="refusal" role="alert" hidden></p>
+    <div id="app"><noscript>Esta página precisa do JavaScript ligado.</noscript></div>
+    <p id="announcement" class="unseen" role="status"></p>
+    <dialog id="confirmation" aria-labelledby="confirmation-title">
+      <h2 id="confirmation-title"></h2>
+      <p id="confirmation-text"></p>
+      <div class="row end">
+        <button type="button" id="confirmation-no"></button>
+        <button type="button" id="confirmation-yes" class="primary"></button>
+      </div>
+    </dialog>
+  </body>
+</html>

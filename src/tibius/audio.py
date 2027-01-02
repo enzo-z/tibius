@@ -42,7 +42,12 @@ def read_duration(source: Path) -> float:
         end = max(end or 0.0, last or 0.0)
     end = end or 0.0
     # the last instants may lack sound; there, trust what a player shows
-    return declared if 0 <= declared - end < _END_TOLERANCE else end
+    duration = declared if 0 <= declared - end < _END_TOLERANCE else end
+    if duration <= 0:
+        raise TibiusError(
+            f"A gravação não tem som nenhum: {source}. Escolha outro arquivo."
+        )
+    return duration
 
 
 def extract_excerpt(source: Path, excerpt: Excerpt, target: Path) -> None:
@@ -67,7 +72,9 @@ def extract_excerpt(source: Path, excerpt: Excerpt, target: Path) -> None:
             written += len(fresh) // _BYTES_PER_SAMPLE
         wav.writeframes(bytes((total - written) * _BYTES_PER_SAMPLE))
     if not heard:
-        raise TibiusError(f"Não há áudio neste trecho da gravação {source}.")
+        raise TibiusError(
+            f"Não há áudio neste trecho da gravação {source}. Escolha outro trecho."
+        )
 
 
 @contextmanager
@@ -75,7 +82,10 @@ def _open_recording(source: Path) -> Iterator[av.container.InputContainer]:
     try:
         with av.open(str(source)) as container:
             if not container.streams.audio:
-                raise TibiusError(f"A gravação não tem faixa de áudio: {source}")
+                raise TibiusError(
+                    f"A gravação não tem faixa de áudio: {source}. Escolha outro "
+                    "arquivo."
+                )
             yield container
     except av.FFmpegError as error:
         raise TibiusError(

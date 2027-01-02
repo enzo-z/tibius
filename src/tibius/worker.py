@@ -154,7 +154,10 @@ def main() -> None:
             logging.getLogger(__name__).exception("A failure that was explained")
         report(error=str(error))
     except OSError as error:
-        report(error=f"Falha ao ler ou gravar um arquivo: {error}")
+        report(
+            error=f"Falha ao ler ou gravar um arquivo: {error}. Verifique se há espaço "
+            "no disco e se ele continua conectado."
+        )
     except Exception as error:
         # written before the report, after which the tool ends this process
         logging.getLogger(__name__).exception("Unexpected failure")
@@ -162,7 +165,10 @@ def main() -> None:
 
 
 def unexpected(error: Exception) -> str:
-    return f"Falha inesperada ao processar: {type(error).__name__}: {error}"
+    return (
+        f"Falha inesperada ao processar: {type(error).__name__}: {error}. Tente de novo; "
+        "se continuar, feche a ferramenta e abra-a de novo"
+    )
 
 
 def _take_over_streams():

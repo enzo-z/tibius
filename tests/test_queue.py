@@ -26,6 +26,9 @@ from tibius import processes, worker
 from tibius.errors import TibiusError
 from tibius.job_queue import DONE, FAILED, RUNNING, WAITING, Queue
 from tibius.recording import Excerpt
+from tibius.session import Session
+
+SESSION = Session(37, present=("Ana", "Beto"))
 
 
 @pytest.fixture
@@ -75,7 +78,7 @@ def test_items_run_in_order_and_one_at_a_time(open_queue, engine, make_session):
     core, queue = open_queue(engine)
 
     for name in ("Sessão 1", "Sessão 2", "Sessão 3"):
-        queue.add([excerpt_of(core, make_session(name))])
+        queue.add([excerpt_of(core, make_session(name))], SESSION)
     wait_until(lambda: states(queue) == [DONE, DONE, DONE])
 
     assert log_of(engine) == [
@@ -97,7 +100,7 @@ def test_a_session_with_several_recordings_is_one_item_in_the_given_order(
     core, queue = open_queue(engine)
     parts = [make_session(name) for name in ("p2 antes", "p1 depois")]
 
-    queue.add([excerpt_of(core, part) for part in parts])
+    queue.add([excerpt_of(core, part) for part in parts], SESSION)
     wait_until(lambda: states(queue) == [DONE])
 
     [item] = queue.items
@@ -118,7 +121,7 @@ def test_a_recording_added_without_an_excerpt_is_transcribed_whole(
     core, queue = open_queue()
 
     job = core.prepare(make_session("Sessão 1"))
-    queue.add([job])
+    queue.add([job], SESSION)
     wait_until(lambda: states(queue) == [DONE])
 
     text = core.publish(job).read_text(encoding="utf-8")
@@ -132,15 +135,16 @@ def test_a_failed_item_says_why_and_the_next_one_runs(open_queue, engine, make_s
     core, queue = open_queue(engine)
     queue.pause()
     lost = make_session("Sessão 1")
-    queue.add([excerpt_of(core, lost)])
-    queue.add([excerpt_of(core, make_session("Sessão 2"))])
+    queue.add([excerpt_of(core, lost)], SESSION)
+    queue.add([excerpt_of(core, make_session("Sessão 2"))], SESSION)
     lost.unlink()
 
     queue.resume()
     wait_until(lambda: states(queue) == [FAILED, DONE])
 
     failed, done = queue.items
-    assert failed.error == f"Gravação não encontrada: {lost}"
+    assert f"Gravação não encontrada: {lost}" in failed.error
+    assert "Verifique se o disco está conectado" in failed.error
     assert failed.stage == "extraction"
     assert (done.stage, done.current, done.error) == (None, None, None)
     assert log_of(engine) == ["início Sessão 2", "fim Sessão 2"]
@@ -152,7 +156,7 @@ def test_a_failed_item_says_why_and_the_next_one_runs(open_queue, engine, make_s
         (ToneTranscriber(failure=TibiusError("Falta o modelo.")), "Falta o modelo."),
         (
             ToneTranscriber(failure=RuntimeError("boom")),
-            "Falha inesperada ao processar: RuntimeError: boom",
+            "Falha inesperada ao processar: RuntimeError: boom. Tente de novo",
         ),
         (
             ToneTranscriber(failure=OSError("disco cheio")),
@@ -166,7 +170,7 @@ def test_every_kind_of_engine_failure_is_explained_in_portuguese(
 ):
     core, queue = open_queue(transcriber)
 
-    queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
     wait_until(lambda: states(queue) == [FAILED])
 
     [item] = queue.items
@@ -180,22 +184,39 @@ def test_a_recording_changed_while_waiting_is_not_transcribed_as_if_it_were_the_
     core, queue = open_queue(engine)
     queue.pause()
     recording = make_session("Sessão 1")
-    queue.add([excerpt_of(core, recording)])
+    queue.add([excerpt_of(core, recording)], SESSION)
     with open(recording, "ab") as file:
         file.write(b"mais")
 
     queue.resume()
     wait_until(lambda: states(queue) == [FAILED])
 
-    assert "mudou depois de ser escolhida" in queue.items[0].error
+    error = queue.items[0].error
+    assert "mudou depois de ser escolhida" in error
+    # trying again compares with the same old recording, so that is not the advice
+    assert "prepare a transcrição de novo" in error
     assert log_of(engine) == []
+
+
+def test_a_request_that_is_already_in_the_queue_makes_no_other_item(
+    open_queue, make_session
+):
+    core, queue = open_queue()
+    queue.pause()
+    jobs = [excerpt_of(core, make_session("Sessão 1"))]
+
+    first = queue.add(jobs, SESSION, item_id="a")
+    again = queue.add(jobs, SESSION, item_id="a")
+
+    assert again == first
+    assert [item.id for item in queue.items] == ["a"]
 
 
 def test_an_item_needs_a_recording(open_queue):
     _, queue = open_queue()
 
     with pytest.raises(TibiusError, match="ao menos uma gravação"):
-        queue.add([])
+        queue.add([], SESSION)
     assert queue.items == ()
 
 
@@ -221,7 +242,7 @@ def test_pausing_leaves_no_engine_process_and_resuming_reuses_what_was_done(
     engine.log.unlink()
     engine.hold.touch()
     interrupted = excerpt_of(core, make_session("p2"))
-    queue.add([done, interrupted])
+    queue.add([done, interrupted], SESSION)
     processes = engine_processes(engine)
     [item] = queue.items
     assert (item.state, item.stage, item.current) == (RUNNING, "transcription", 1)
@@ -249,12 +270,12 @@ def test_pausing_leaves_no_engine_process_and_resuming_reuses_what_was_done(
 def test_nothing_starts_while_the_queue_is_paused(open_queue, engine, make_session):
     core, queue = open_queue(engine)
     engine.hold.touch()
-    queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
     engine_processes(engine)
     queue.pause()
     engine.log.unlink()
 
-    queue.add([excerpt_of(core, make_session("Sessão 2"))])
+    queue.add([excerpt_of(core, make_session("Sessão 2"))], SESSION)
     queue.cancel(queue.items[0].id)
     # reopening shows what was kept, and gives the background work a chance to go wrong
     queue.close()
@@ -270,8 +291,8 @@ def test_canceling_the_running_item_ends_its_engine_and_the_next_one_runs(
 ):
     core, queue = open_queue(engine)
     engine.hold.touch()
-    running = queue.add([excerpt_of(core, make_session("Sessão 1"))])
-    following = queue.add([excerpt_of(core, make_session("Sessão 2"))])
+    running = queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
+    following = queue.add([excerpt_of(core, make_session("Sessão 2"))], SESSION)
     canceled = engine_processes(engine)
 
     queue.cancel(running.id)
@@ -293,7 +314,7 @@ def test_waiting_items_run_in_their_new_order_and_canceled_ones_do_not(
     core, queue = open_queue(engine)
     queue.pause()
     first, second, third, fourth = (
-        queue.add([excerpt_of(core, make_session(f"Sessão {number}"))])
+        queue.add([excerpt_of(core, make_session(f"Sessão {number}"))], SESSION)
         for number in (1, 2, 3, 4)
     )
 
@@ -322,7 +343,7 @@ def test_a_failed_item_can_run_again_from_where_it_failed(
     engine.failure = TibiusError("Feche o jogo e tente de novo.")
     core, queue = open_queue(engine)
     job = excerpt_of(core, make_session("Sessão 1"))
-    item = queue.add([job])
+    item = queue.add([job], SESSION)
     wait_until(lambda: states(queue) == [FAILED])
     extracted = job.audio.stat().st_mtime_ns
 
@@ -342,11 +363,11 @@ def test_closing_ends_the_engine_and_reopening_goes_on_by_itself(
     # an item in each state: failed, running and waiting
     lost = make_session("Sessão 1")
     queue.pause()
-    queue.add([excerpt_of(core, lost)])
+    queue.add([excerpt_of(core, lost)], SESSION)
     lost.unlink()
     parts = [excerpt_of(core, make_session(name)) for name in ("p3", "p4")]
-    queue.add(parts)
-    queue.add([excerpt_of(core, make_session("Sessão 5"))])
+    queue.add(parts, SESSION)
+    queue.add([excerpt_of(core, make_session("Sessão 5"))], SESSION)
     queue.resume()
     processes = engine_processes(engine)
     assert states(queue) == [FAILED, RUNNING, WAITING]
@@ -371,7 +392,7 @@ def test_reopening_shows_the_new_order_and_where_each_item_stopped(
     core, queue = open_queue(engine)
     engine.hold.touch()
     ids = [
-        queue.add([excerpt_of(core, make_session(name))]).id
+        queue.add([excerpt_of(core, make_session(name))], SESSION).id
         for name in ("Sessão 1", "Sessão 2", "Sessão 3")
     ]
     engine_processes(engine)
@@ -399,12 +420,14 @@ from support import ObservedTranscriber, ToneDiarizer
 from tibius.core import Core
 from tibius.job_queue import Queue
 from tibius.publisher import Publisher
+from tibius.session import Session
+SESSION = Session(37, present=("Ana", "Beto"))
 work, vault, real_vault, log, hold, *recordings = map(Path, sys.argv[1:])
 engines = ObservedTranscriber(log, hold), ToneDiarizer()
 core = Core(work, Publisher(vault, real_vault), *engines)
 queue = Queue(core)
 for recording in recordings:
-    queue.add([core.prepare(recording, "00:00:30", "00:00:45")])
+    queue.add([core.prepare(recording, "00:00:30", "00:00:45")], SESSION)
 time.sleep(600)
 """
 
@@ -444,7 +467,7 @@ def test_a_queue_write_cut_short_keeps_the_last_whole_queue(
 ):
     core, queue = open_queue()
     queue.pause()
-    kept = queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    kept = queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
 
     def die(source, target):
         # what a power cut leaves: part of the new content, without the final name
@@ -454,7 +477,7 @@ def test_a_queue_write_cut_short_keeps_the_last_whole_queue(
 
     monkeypatch.setattr(os, "replace", die)
     with pytest.raises(TibiusError, match="sem energia"):
-        queue.add([excerpt_of(core, make_session("Sessão 2"))])
+        queue.add([excerpt_of(core, make_session("Sessão 2"))], SESSION)
     queue.close()
     monkeypatch.undo()
 
@@ -463,11 +486,13 @@ def test_a_queue_write_cut_short_keeps_the_last_whole_queue(
     assert reopened.paused
 
 
-def broken_queue(version=2, part=None, **changes) -> str:
+def broken_queue(version=3, part=None, **changes) -> str:
     """A queue with one item, which would be accepted without the changes."""
     recording = {"path": "C:\\Sessão 1.mp4", "size": 1, "modified_ns": 1}
     item = {
         "id": "a",
+        "session": {"number": 37, "present": ["Ana"], "absent": [], "guests": []},
+        "use_claude": True,
         "state": "waiting",
         "stage": None,
         "current": None,
@@ -495,15 +520,29 @@ def test_a_queue_file_with_nothing_wrong_is_accepted(open_queue, tmp_path):
     assert [item.id for item in queue.items] == ["a"]
 
 
+@pytest.mark.parametrize("name", ["Ana\u200b", "\u3164", "Ana\0", "...", "A" * 200])
+def test_a_name_kept_before_the_rules_for_names_does_not_lose_the_queue(
+    open_queue, tmp_path, name
+):
+    session = {"number": 37, "present": ["Ana", name], "absent": [], "guests": []}
+    file = tmp_path / "trabalho" / "queue.json"
+    file.parent.mkdir()
+    file.write_text(broken_queue(session=session), encoding="utf-8")
+
+    _, queue = open_queue()
+
+    assert queue.items[0].session.present == ("Ana", name)
+
+
 @pytest.mark.parametrize(
     "content",
     [
         "",
-        '{"format_version": 2, "it',
+        '{"format_version": 3, "it',
         "[]",
         '{"format_version": 99}',
-        broken_queue(version=1),  # did not keep the number of participants
-        '{"format_version": 2, "paused": "não", "items": []}',
+        broken_queue(version=2),  # did not keep the session
+        '{"format_version": 3, "paused": "não", "items": []}',
         broken_queue(state="xyz"),
         broken_queue(recordings=[]),
         broken_queue(id=None),
@@ -512,6 +551,18 @@ def test_a_queue_file_with_nothing_wrong_is_accepted(open_queue, tmp_path):
         broken_queue(part={"excerpt": {"start": "0", "end": "9"}}),
         broken_queue(part={"participants": "6"}),
         broken_queue(part={"participants": 0}),
+        broken_queue(use_claude=1),
+        *(
+            broken_queue(session=session)
+            for session in (
+                None,
+                {"number": 37, "present": ["Ana"], "absent": []},
+                {"number": "37", "present": ["Ana"], "absent": [], "guests": []},
+                {"number": 37, "present": "Ana", "absent": [], "guests": []},
+                {"number": 37, "present": [1], "absent": [], "guests": []},
+                {"number": 37, "present": [], "absent": ["Ana"], "guests": []},
+            )
+        ),
     ],
 )
 def test_a_queue_that_cannot_be_read_is_refused_and_left_alone(
@@ -533,15 +584,25 @@ def test_the_queue_file_has_what_is_needed_to_go_on(open_queue, make_session, tm
     core, queue = open_queue()
     queue.pause()
     recording = make_session("Sessão 1")
-    item = queue.add([excerpt_of(core, recording, participants=5)])
+    session = Session(37, present=("Ana",), absent=("Beto",), guests=("Téo",))
+    item = queue.add(
+        [excerpt_of(core, recording, participants=5)], session, use_claude=False
+    )
 
     file = tmp_path / "trabalho" / "queue.json"
     assert json.loads(file.read_text(encoding="utf-8")) == {
-        "format_version": 2,
+        "format_version": 3,
         "paused": True,
         "items": [
             {
                 "id": item.id,
+                "session": {
+                    "number": 37,
+                    "present": ["Ana"],
+                    "absent": ["Beto"],
+                    "guests": ["Téo"],
+                },
+                "use_claude": False,
                 "state": "waiting",
                 "stage": None,
                 "current": None,
@@ -562,13 +623,40 @@ def test_the_queue_file_has_what_is_needed_to_go_on(open_queue, make_session, tm
     }
 
 
+def test_the_session_and_the_choice_about_claude_survive_closing_the_queue(
+    open_queue, make_session
+):
+    core, queue = open_queue()
+    queue.pause()
+    session = Session(37, present=("Ana",), absent=("Beto",), guests=("Téo",))
+    queue.add([excerpt_of(core, make_session("p1"))], session, use_claude=False)
+    queue.add([excerpt_of(core, make_session("p2"))], SESSION)
+    queue.close()
+
+    _, reopened = open_queue()
+
+    assert [(item.session, item.use_claude) for item in reopened.items] == [
+        (session, False),
+        (SESSION, True),
+    ]
+
+
+def test_the_same_recording_is_not_repeated_in_a_session(open_queue, make_session):
+    core, queue = open_queue()
+    job = excerpt_of(core, make_session("Sessão 1"))
+
+    with pytest.raises(TibiusError, match="Sessão 1.mp4 está repetida"):
+        queue.add([job, job], SESSION)
+    assert queue.items == ()
+
+
 def test_the_number_of_participants_survives_closing_the_queue(
     open_queue, make_session
 ):
     core, queue = open_queue()
     queue.pause()
     parts = [(make_session("Sessão 1"), 5), (make_session("Sessão 2"), None)]
-    queue.add([excerpt_of(core, *part) for part in parts])
+    queue.add([excerpt_of(core, *part) for part in parts], SESSION)
     queue.close()
 
     _, reopened = open_queue()
@@ -586,7 +674,7 @@ def test_a_finished_item_can_still_be_published_after_reopening(
     open_queue, make_session
 ):
     core, queue = open_queue()
-    queue.add([excerpt_of(core, make_session("Sessão 1"), participants=5)])
+    queue.add([excerpt_of(core, make_session("Sessão 1"), participants=5)], SESSION)
     wait_until(lambda: states(queue) == [DONE])
     queue.close()
 
@@ -604,17 +692,19 @@ def test_the_same_excerpt_is_not_queued_with_another_number_of_participants(
     core, queue = open_queue(engine)
     recording = make_session("Sessão 1")
     with pytest.raises(TibiusError, match="outro número de participantes"):
-        queue.add([excerpt_of(core, recording, 4), excerpt_of(core, recording, 5)])
-    wrong = queue.add([excerpt_of(core, recording, participants=4)])
+        queue.add(
+            [excerpt_of(core, recording, 4), excerpt_of(core, recording, 5)], SESSION
+        )
+    wrong = queue.add([excerpt_of(core, recording, participants=4)], SESSION)
     wait_until(lambda: states(queue) == [DONE])
 
     with pytest.raises(TibiusError, match="Sessão 1.mp4.*cancele"):
-        queue.add([excerpt_of(core, recording, participants=5)])
+        queue.add([excerpt_of(core, recording, participants=5)], SESSION)
     assert queue.items[0].id == wrong.id
     core.publish(wrong.jobs[0])
 
     queue.cancel(wrong.id)
-    right = queue.add([excerpt_of(core, recording, participants=5)])
+    right = queue.add([excerpt_of(core, recording, participants=5)], SESSION)
     wait_until(lambda: states(queue) == [DONE])
     core.publish(right.jobs[0])
     assert log_of(engine) == ["início Sessão 1", "fim Sessão 1"]  # the text was reused
@@ -626,7 +716,7 @@ def test_pausing_while_only_the_voices_are_missing_keeps_the_transcription(
     hold = tmp_path / "segurar vozes"
     hold.touch()
     core, queue = open_queue(engine, ToneDiarizer(hold=hold))
-    queue.add([excerpt_of(core, make_session("Sessão 1"), participants=5)])
+    queue.add([excerpt_of(core, make_session("Sessão 1"), participants=5)], SESSION)
     wait_until(lambda: queue.items[0].stage == "diarization")
 
     queue.pause()
@@ -656,8 +746,8 @@ def test_an_engine_ended_by_windows_shutting_down_is_not_a_failure(
 ):
     core, queue = open_queue(engine)
     engine.hold.touch()
-    queue.add([excerpt_of(core, make_session("Sessão 1"))])
-    queue.add([excerpt_of(core, make_session("Sessão 2"))])
+    queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
+    queue.add([excerpt_of(core, make_session("Sessão 2"))], SESSION)
     [process, _] = engine_processes(engine)
     shutting_down = True
     monkeypatch.setattr("tibius.job_queue.shutting_down", lambda: shutting_down)
@@ -704,16 +794,16 @@ def test_what_cannot_be_written_does_not_happen(
     lost = make_session("Sessão 1")
     job = excerpt_of(core, lost)
     lost.unlink()
-    failed = queue.add([job])
+    failed = queue.add([job], SESSION)
     wait_until(lambda: states(queue) == [FAILED])
     engine.hold.touch()
-    running = queue.add([excerpt_of(core, make_session("Sessão 2"))])
+    running = queue.add([excerpt_of(core, make_session("Sessão 2"))], SESSION)
     processes = engine_processes(engine)
     before, kept = queue.items, queue_file(core)
 
     full_disk(True)
     for change in (
-        lambda: queue.add([job]),
+        lambda: queue.add([job], SESSION),
         lambda: queue.move(running.id, 0),
         lambda: queue.requeue(failed.id),
         lambda: queue.cancel(failed.id),
@@ -731,7 +821,7 @@ def test_a_pause_frees_the_gpu_even_if_it_cannot_be_written(
 ):
     core, queue = open_queue(engine)
     engine.hold.touch()
-    queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
     processes = engine_processes(engine)
 
     full_disk(True)
@@ -756,7 +846,7 @@ def test_nothing_else_starts_while_an_engine_refuses_to_die(
     monkeypatch.setattr(processes, "_kernel32", windows)
     core, queue = open_queue(engine)
     engine.hold.touch()
-    item = queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    item = queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
     engine_processes(engine)
 
     windows.stuck = True
@@ -785,7 +875,7 @@ def test_a_queue_that_could_not_close_keeps_others_out_until_it_does(
     monkeypatch.setattr(processes, "_kernel32", windows)
     core, queue = open_queue(engine)
     engine.hold.touch()
-    queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
     engine_processes(engine)
 
     windows.stuck = True
@@ -805,12 +895,12 @@ def test_a_closed_queue_refuses_changes(open_queue, make_session):
     core, queue = open_queue()
     queue.pause()
     job = excerpt_of(core, make_session("Sessão 1"))
-    item = queue.add([job])
+    item = queue.add([job], SESSION)
     queue.close()
     kept = queue_file(core)
 
     for change in (
-        lambda: queue.add([job]),
+        lambda: queue.add([job], SESSION),
         queue.pause,
         queue.resume,
         lambda: queue.move(item.id, 0),
@@ -838,7 +928,7 @@ def test_an_item_that_cannot_start_says_why_and_the_next_one_runs(
         raise OSError(1455, "The paging file is too small")
 
     engine.failure = TibiusError("Falta o modelo.")
-    item = queue.add([jobs[0]])
+    item = queue.add([jobs[0]], SESSION)
     wait_until(lambda: states(queue) == [FAILED])
     monkeypatch.setattr(subprocess, "Popen", fail_once)
     queue.requeue(item.id)
@@ -846,11 +936,11 @@ def test_an_item_that_cannot_start_says_why_and_the_next_one_runs(
     assert windows.open_groups == set()
 
     engine.failure = threading.Lock()  # which cannot be sent to another process
-    queue.add([jobs[1]])
+    queue.add([jobs[1]], SESSION)
     wait_until(lambda: states(queue) == [FAILED, FAILED])
     engine.failure = None
 
-    queue.add([jobs[2]])
+    queue.add([jobs[2]], SESSION)
     wait_until(lambda: states(queue) == [FAILED, FAILED, DONE])
     no_memory, no_pickle, _ = queue.items
     assert "Não foi possível iniciar o processo" in no_memory.error
@@ -877,7 +967,7 @@ def test_a_process_stuck_at_the_start_holds_neither_the_interface_nor_the_queue(
     # more work than Windows holds for a process that does not read it
     parts = [core.job_for(whole.recording, Excerpt(0, end)) for end in range(1, 200)]
     monkeypatch.setattr(subprocess, "Popen", start_mute)
-    queue.add(parts)
+    queue.add(parts, SESSION)
     wait_until(lambda: started)
 
     wait_until(lambda: states(queue) == [RUNNING])
@@ -909,7 +999,7 @@ def test_the_time_to_start_does_not_limit_the_work_itself(
     monkeypatch.setattr(threading, "Timer", HandTimer)
     core, queue = open_queue(engine)
     engine.hold.touch()
-    queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
     wait_until(lambda: queue.items[0].stage == "transcription")
 
     [timer] = timers
@@ -927,7 +1017,7 @@ def test_a_failure_before_any_stage_points_to_the_recording_that_failed(
     core.work_dir.mkdir(exist_ok=True)
     parts[1].folder.write_text("no lugar da pasta", encoding="utf-8")
 
-    queue.add(parts)
+    queue.add(parts, SESSION)
     wait_until(lambda: states(queue) == [FAILED])
 
     [item] = queue.items
@@ -939,7 +1029,7 @@ def test_an_unexpected_failure_in_the_voices_also_leaves_its_details(
 ):
     core, queue = open_queue(diarizer=ToneDiarizer(failure=RuntimeError("boom")))
 
-    queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
     wait_until(lambda: states(queue) == [FAILED])
 
     assert "A separação das vozes falhou" in queue.items[0].error
@@ -951,7 +1041,7 @@ def test_an_unexpected_failure_in_the_voices_also_leaves_its_details(
 def test_an_unexpected_failure_leaves_its_details_in_a_file(open_queue, make_session):
     core, queue = open_queue(ToneTranscriber(failure=RuntimeError("boom")))
 
-    queue.add([excerpt_of(core, make_session("Sessão 1"))])
+    queue.add([excerpt_of(core, make_session("Sessão 1"))], SESSION)
     wait_until(lambda: states(queue) == [FAILED])
 
     log = core.work_dir / "worker.log"
