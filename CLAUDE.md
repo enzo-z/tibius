@@ -26,6 +26,16 @@ Ferramenta local para transcrever sessões de RPG de mesa (campanha em Exandria)
 - Código em inglês, mensagens ao usuário em português.
 - Afirmação de "passou" vem acompanhada do comando rodado e da saída, na mesma mensagem.
 
+## Cópia local em dia
+
+Manter a `main` local atualizada é trabalho do agente, não do Enzo. Rode `git fetch origin` no começo da sessão, antes de criar uma branch, e sempre que um PR aparecer como integrado. Se a `main` local estiver atrás de `origin/main`, atualize sem perguntar e avise em uma linha:
+
+- A `main` costuma estar aberta na pasta principal, a primeira de `git worktree list`. Estando em outra worktree, atualize lá também: `git -C <pasta principal> merge --ff-only origin/main`. Não use `git pull`: o Git desta máquina faz rebase no pull e recusa com qualquer arquivo alterado.
+- Se a pasta principal estiver em outra branch, deixe-a como está e use `git fetch origin main:main`.
+- Se o Git recusar, por mudança local ou histórico divergente, pare e conte ao Enzo o que impediu. Nada de `stash`, `reset`, `rebase` ou merge sem `--ff-only` para forçar.
+
+Isso vale só para a `main`. Uma branch de trabalho só recebe a `main` quando a tarefa pedir.
+
 ## Agent skills
 
 ### Issue tracker
