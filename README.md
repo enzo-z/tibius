@@ -15,9 +15,9 @@ Já funciona:
 - separar as vozes e mostrar em cada fala de qual voz ela é;
 - corrigir os termos por um léxico, com um relatório de cada troca e das dúvidas;
 - marcar a fala que se ouve mas não pôde ser transcrita, em vez de omiti-la;
-- pôr as transcrições numa fila que pausa e continua de onde parou, ainda sem tela.
+- preparar as transcrições por uma página local e acompanhar a fila, que pausa e continua de onde parou.
 
-Ainda falta a página local para acompanhar e revisar, dar nome às vozes e lembrá-las entre sessões, e publicar no vault real. Por enquanto a nota sai numa cópia de teste do vault.
+Ainda falta ler e revisar o texto na página, dar nome às vozes e lembrá-las entre sessões, e publicar no vault real. Por enquanto a página guarda o resultado em `trabalho/transcricoes/`, e só o comando `tibius` monta a nota, numa cópia de teste do vault.
 
 O plano completo está na [spec](https://github.com/enzo-z/tibius/issues/3), e o andamento, nas [issues](https://github.com/enzo-z/tibius/issues).
 
@@ -57,13 +57,25 @@ Desenvolvido e testado só no Windows 11, com uma AMD RX 7600. Precisa de [uv](h
    scripts/build_whisper_cpp.sh
    ```
 
-4. Transcreva um trecho:
+4. Abra a página, que aparece no navegador e só atende esta máquina. Para fechar, aperte `Ctrl+C` no terminal:
+
+   ```powershell
+   uv run --env-file .env tibius-pagina
+   ```
+
+   Ou transcreva um trecho direto pelo terminal:
 
    ```powershell
    uv run --env-file .env tibius gravacao.mp4 --inicio 00:10:00 --fim 00:12:00
    ```
 
-Sem o passo 3, acrescente `--motor faster-whisper` para rodar só na CPU, bem mais devagar.
+Sem o passo 3, acrescente `--motor faster-whisper` a qualquer um dos dois para rodar só na CPU, bem mais devagar.
+
+Para só conhecer as telas, com dados inventados e sem transcrever nada, basta o uv:
+
+```powershell
+uv run python tests/demo_page.py --cenario cheia --abrir
+```
 
 ## Como é desenvolvido
 
